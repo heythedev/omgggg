@@ -1,0 +1,60 @@
+# OTP Inbox
+
+The company phones forward their SMS and WhatsApp codes here. Each team member signs in with their own account, picks a phone, and sees its codes live.
+
+```
+Phone 1 (OTP Inbox app) ─┐
+Phone 2 (OTP Inbox app) ─┼──▶ OTP Inbox server ──(live)──▶ team on Windows / Mac / Linux / Android / iPhone
+Phone N (OTP Inbox app) ─┘
+```
+
+## One app for everyone
+- **Android:** install the OTP Inbox app. Team members sign in and read codes in it. On the company phones, the same app also forwards that phone's SMS and WhatsApp codes (⋮ → Company phone setup).
+- **Windows / Mac / Linux / iPhone:** open the address in a browser, sign in, and click **Install app** (on iPhone: Share → Add to Home Screen). It's the same screens and the same account.
+
+## What it does
+- **Personal logins.** An admin creates an account for each person. Admins can reset passwords and remove people, and removed people are signed out everywhere.
+- **Pick a phone.** The home screen shows every company phone with its number, whether it's online, and its latest code. Tap one to see its messages, with **All / SMS / WhatsApp** tabs. "All phones" shows everything together.
+- **SMS and WhatsApp.** The Android app forwards every SMS, plus WhatsApp and WhatsApp Business messages that look like a code. Personal WhatsApp chats aren't forwarded unless you turn that on in the app.
+- **No mix-ups.** Before requesting an OTP, open that phone and click **I need a code**. You can also type the service. The next matching code is marked **"For you"** on your screen and **"For Ali"** on everyone else's.
+- The code is pulled out of the message automatically; tap it to copy. Everyone sees who copied which code.
+- Phone health: battery level, and a warning if SMS permission or notification access is off, or the phone has gone offline.
+- Sound and desktop notifications. It installs as an app on any OS (PWA). Messages are deleted after 24 hours.
+- The server needs only Node.js 20.12+ and has no other dependencies.
+
+## 1. Run the server
+```bash
+cp .env.example .env      # set ADMIN_PASSWORD
+npm start                 # or double-click start.bat on Windows
+```
+On first start, the server creates the admin account from `ADMIN_USERNAME` / `ADMIN_PASSWORD`. Change that password later in the app (account menu → Change password).
+
+The phones must reach the server over the internet over HTTPS. `start.bat` runs a free Cloudflare quick tunnel, but its address changes on every restart. For a permanent address, use a named Cloudflare tunnel or a cloud host (a `Dockerfile` is included; mount a volume at `/app/data`).
+
+## 2. Add team members
+Go to **⚙ Manage → Team members → Add**. Give each person their username and password.
+
+## 3. Connect each company phone (Android)
+1. **⚙ Manage → Phones → Add phone.** Enter a name and the phone's number(s). You'll get a **pairing code**, which works once and expires in 30 minutes.
+2. On the phone, install the app from `https://YOUR-SERVER/otp-inbox.apk`. Android will ask you to allow installs from your browser.
+3. Open **OTP Inbox** and enter the server address. Then tap **⋮ → Company phone setup**, enter the pairing code, and tap **Connect**.
+4. Turn on the three items in the app's checklist: **SMS**, **WhatsApp codes** (notification access) and **Run in the background**.
+   - If Android says **"Restricted setting"**: tap *Open app info* → ⋮ → **Allow restricted settings**, then try again. Android does this for apps not installed from the Play Store.
+5. Tap **Send a test message**. It should appear on that phone's page within a second.
+
+Leave the phones on, charging and online. To move a phone entry to a different device, use **Re-pair**, which disconnects the old device.
+
+### Building the Android app
+The source is in [`android/`](android/), written in Kotlin with no extra libraries. Either:
+- Push this folder to a GitHub repository. The included workflow (`.github/workflows/android.yml`) builds `app-release.apk`; download it from the run's *Artifacts*. Or:
+- Install Android Studio, open `android/`, and run *Build → Build APK(s)*.
+
+Put the built file at `public/otp-inbox.apk` so phones can download it from your server.
+
+### Without the app
+Any "SMS to URL" forwarder app can still post to `POST /api/sms?key=WEBHOOK_KEY&phone=Phone%20name` (JSON `{"from", "text", "sim"}`). The phone then appears automatically, marked as using a forwarder app.
+
+## Security notes
+- Use HTTPS. Each phone has its own secret token. Re-pairing or deleting a phone revokes it immediately.
+- Login and pairing are limited to 10 attempts per 15 minutes per IP.
+- Remove people's accounts when they leave. That signs them out everywhere.

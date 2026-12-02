@@ -1,0 +1,13 @@
+{
+  "name": "otp-inbox",
+  "version": "1.0.0",
+  "description": "Shared inbox for SMS/OTP codes received on one company phone",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}
