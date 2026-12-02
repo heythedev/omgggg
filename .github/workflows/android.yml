@@ -1,4 +1,5 @@
-# Builds the OTP Inbox Android app (for the company phones) and attaches the APK to the run.
+# Builds the OTP Inbox Android app and publishes it as a GitHub Release, so the latest APK is always at
+# https://github.com/<owner>/<repo>/releases/latest/download/otp-inbox.apk
 name: Build Android app
 
 on:
@@ -7,6 +8,9 @@ on:
       - 'android/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -25,9 +29,20 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: gradle assembleRelease
+        run: |
+          gradle assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../otp-inbox.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: otp-inbox-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: otp-inbox.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-build-${{ github.run_number }}
+          name: Android app (build ${{ github.run_number }})
+          body: Install on Android phones. Company phones also use this app to forward SMS and WhatsApp codes.
+          files: otp-inbox.apk
+          make_latest: true
