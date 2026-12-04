@@ -14,6 +14,7 @@ import android.view.MenuItem
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
@@ -94,6 +95,9 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
+            // Without a WebChromeClient, WebView silently answers every confirm()/prompt() with "cancel",
+            // which would break "Copy anyway?", Delete, Re-pair and Reset password.
+            webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 // Stay inside the app for OTP Inbox pages; open anything else in the browser.
                 override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {

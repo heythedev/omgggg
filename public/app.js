@@ -228,7 +228,7 @@ function renderPhones() {
 
   const empty = !phones.length
     ? el('div', { class: 'card empty-card' }, me.role === 'admin'
-        ? el('span', {}, 'No phones yet. ', el('a', { href: '#/admin' }, 'Add your first phone'), ' in Admin.')
+        ? el('span', {}, 'No phones yet. ', el('a', { href: '#/admin' }, 'Add your first phone'), ' in ⚙ Manage.')
         : 'No phones yet. Ask your admin to add the company phones.')
     : null;
 
@@ -373,22 +373,37 @@ function renderAdminPhones() {
       el('button', { class: 'ghost small', onclick: () => pairPhone(p) }, p.paired ? 'Re-pair' : 'Pairing code'),
       el('button', { class: 'ghost small danger', onclick: () => deletePhone(p) }, 'Delete')),
   )));
+
+  // The pairing box turns into a confirmation as soon as that phone connects.
+  const waiting = pairingPhoneId && phoneById(pairingPhoneId);
+  if (waiting?.paired) {
+    pairingPhoneId = null;
+    $('#pair-box').replaceChildren(
+      el('strong', {}, `✓ ${waiting.name} is connected`),
+      el('p', { class: 'muted small-text' }, 'Its SMS and WhatsApp codes now appear on its page. Check that the app\'s checklist is all green on the phone.'),
+      el('button', { class: 'ghost small', onclick: () => { $('#pair-box').hidden = true; } }, 'Done'),
+    );
+  }
 }
 
+let pairingPhoneId = null;
+
 function showPairCode(phone, code, minutes) {
+  pairingPhoneId = phone.id;
   const box = $('#pair-box');
   box.hidden = false;
   box.replaceChildren(
     el('strong', {}, `Connect "${phone.name}"`),
     el('ol', {},
-      el('li', {}, 'On that phone, install the OTP Inbox Android app: ', el('a', { href: '/otp-inbox.apk' }, `${location.origin}/otp-inbox.apk`)),
-      el('li', {}, 'Open it and enter:'),
+      el('li', {}, 'On that phone, install the OTP Inbox app: ', el('a', { href: '/otp-inbox.apk' }, `${location.origin}/otp-inbox.apk`)),
+      el('li', {}, 'Open it and enter the server address below.'),
+      el('li', {}, 'Tap ⋮ (top right) → ', el('strong', {}, 'Company phone setup'), ', enter the pairing code and tap Connect.'),
     ),
     el('div', { class: 'pair-fields' },
       el('div', {}, el('span', { class: 'muted' }, 'Server'), el('code', {}, location.origin)),
       el('div', {}, el('span', { class: 'muted' }, 'Pairing code'), el('code', { class: 'pair-code' }, code))),
-    el('p', { class: 'muted small-text' }, `The code works once and expires in ${minutes} minutes.`),
-    el('button', { class: 'ghost small', onclick: () => { box.hidden = true; } }, 'Done'),
+    el('p', { class: 'muted small-text' }, `The code works once and expires in ${minutes} minutes. This box updates when the phone connects.`),
+    el('button', { class: 'ghost small', onclick: () => { box.hidden = true; pairingPhoneId = null; } }, 'Close'),
   );
   box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }

@@ -58,3 +58,10 @@ Any "SMS to URL" forwarder app can still post to `POST /api/sms?key=WEBHOOK_KEY&
 - Use HTTPS. Each phone has its own secret token. Re-pairing or deleting a phone revokes it immediately.
 - Login and pairing are limited to 10 attempts per 15 minutes per IP.
 - Remove people's accounts when they leave. That signs them out everywhere.
+
+## Testing
+```bash
+npm test      # 49 server tests: accounts, admin rights, pairing, SMS/WhatsApp, code assignment, live updates, security
+npm run qa    # 53 browser checks in headless Chrome/Edge, desktop + phone size; screenshots in test/qa-output/
+```
+Both start their own throwaway server and data folder, so they never touch real accounts or messages.

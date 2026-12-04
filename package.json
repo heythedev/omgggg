@@ -1,11 +1,13 @@
 {
   "name": "otp-inbox",
   "version": "1.0.0",
-  "description": "Shared inbox for SMS/OTP codes received on one company phone",
+  "description": "Shared inbox for SMS and WhatsApp OTP codes from company phones",
   "main": "server.js",
   "private": true,
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test --test-concurrency=1 test/server.test.js",
+    "qa": "node test/ui-qa.js"
   },
   "engines": {
     "node": ">=20.12"

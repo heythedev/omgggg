@@ -17,7 +17,7 @@ const WAIT_MINUTES = Number(process.env.WAIT_MINUTES) || 5;
 const SECURE_COOKIE = process.env.SECURE_COOKIE !== 'false';
 const PAIR_MINUTES = 30;
 
-const DATA_DIR = path.join(__dirname, 'data');
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -27,15 +27,31 @@ function loadJson(name, fallback) {
   try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), 'utf8')); } catch { return fallback; }
 }
 
+// Writes are batched (200 ms) so a burst of changes costs one write; pending ones are flushed on shutdown.
 const saveTimers = {};
+const pendingSaves = {};
 function saveJson(name, value) {
   clearTimeout(saveTimers[name]);
+  pendingSaves[name] = value;
   saveTimers[name] = setTimeout(() => {
+    delete pendingSaves[name];
     const file = path.join(DATA_DIR, name);
     fs.writeFile(file + '.tmp', JSON.stringify(value), err => {
       if (!err) fs.rename(file + '.tmp', file, () => {});
     });
   }, 200);
+}
+
+function flushSaves() {
+  for (const [name, value] of Object.entries(pendingSaves)) {
+    const file = path.join(DATA_DIR, name);
+    fs.writeFileSync(file + '.tmp', JSON.stringify(value));
+    fs.renameSync(file + '.tmp', file);
+    delete pendingSaves[name];
+  }
+}
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => { flushSaves(); process.exit(0); });
 }
 
 let messages = loadJson('messages.json', []);
@@ -244,16 +260,25 @@ function send(res, status, body, headers = {}) {
   res.end(isJson ? JSON.stringify(body) : body);
 }
 
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+// Bodies over the limit are read to the end and thrown away, so the client still gets a proper 413
+// instead of a dropped connection. Absurdly large ones (10x) are cut off.
 function readBody(req, limit = 256 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', c => {
       size += c.length;
-      if (size > limit) { reject(new Error('too large')); req.destroy(); return; }
-      chunks.push(c);
+      if (size > limit * 10) { req.destroy(); return; }
+      if (size <= limit) chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => {
+      if (size > limit) reject(new HttpError(413, 'Request too large'));
+      else resolve(Buffer.concat(chunks).toString('utf8'));
+    });
     req.on('error', reject);
   });
 }
@@ -285,18 +310,33 @@ function getUser(req) {
   return users.find(u => u.id === s.userId) || null;
 }
 
+// Forwarded-for headers are only believed when the connection comes from this machine, i.e. through a
+// local proxy such as cloudflared or nginx. Anyone connecting directly could otherwise fake their IP.
+// TRUST_PROXY=true/false overrides this.
 function clientIp(req) {
-  return (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '')
-    .toString().split(',')[0].trim();
+  const direct = req.socket.remoteAddress || '';
+  const trust = process.env.TRUST_PROXY ? process.env.TRUST_PROXY === 'true'
+    : ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(direct);
+  if (!trust) return direct;
+  // Cloudflare overwrites CF-Connecting-IP itself; in X-Forwarded-For only the last hop (our proxy's) is reliable.
+  const forwarded = req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',').pop();
+  return String(forwarded || direct).trim();
 }
 
-const attempts = new Map();
-function tooManyAttempts(key) {
-  const now = Date.now();
-  const a = attempts.get(key);
-  if (!a || a.reset < now) { attempts.set(key, { count: 1, reset: now + 15 * 60e3 }); return false; }
-  return ++a.count > 10;
+// Only failed attempts count, so a whole office signing in from one internet connection is never blocked.
+// Limits: 10 failures per account per IP, and 50 per IP across all accounts, within 15 minutes.
+const failures = new Map();
+const WINDOW_MS = 15 * 60e3;
+function failureCount(key) {
+  const f = failures.get(key);
+  return f && f.reset > Date.now() ? f.count : 0;
 }
+function recordFailure(key) {
+  const f = failures.get(key);
+  if (f && f.reset > Date.now()) f.count++;
+  else failures.set(key, { count: 1, reset: Date.now() + WINDOW_MS });
+}
+setInterval(() => { for (const [k, f] of failures) if (f.reset < Date.now()) failures.delete(k); }, 60e3).unref();
 
 // ---------- live updates (Server-Sent Events) ----------
 
@@ -311,11 +351,15 @@ setInterval(() => { for (const res of streams) res.write(': ping\n\n'); }, 25e3)
 
 async function handleDevice(req, res, p) {
   if (p === '/api/device/pair' && req.method === 'POST') {
-    if (tooManyAttempts('pair:' + clientIp(req))) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
+    const key = 'pair:' + clientIp(req);
+    if (failureCount(key) >= 10) return send(res, 429, { error: 'Too many wrong codes. Try again in 15 minutes.' });
     const body = await readJson(req, 4096);
     const code = String(body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const phone = phones.find(ph => ph.pairCode && ph.pairExpires > Date.now() && safeEqual(ph.pairCode, code));
-    if (!phone) return send(res, 401, { error: 'Pairing code is wrong or expired. Ask your admin for a new one.' });
+    if (!phone) {
+      recordFailure(key);
+      return send(res, 401, { error: 'Pairing code is wrong or expired. Ask your admin for a new one.' });
+    }
     const token = crypto.randomBytes(32).toString('hex');
     phone.tokenHash = sha256(token);
     phone.pairCode = null;
@@ -384,14 +428,25 @@ async function handleWebhook(req, res, url) {
 
 // ---------- browser endpoints ----------
 
+// Used when the username doesn't exist, so a wrong username takes as long as a wrong password.
+const DUMMY_USER = hashPassword(crypto.randomBytes(8).toString('hex'));
+
 async function handleLogin(req, res) {
-  if (tooManyAttempts('login:' + clientIp(req))) return send(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
   const { username, password } = await readJson(req, 4096);
-  const user = users.find(u => u.username === String(username || '').trim().toLowerCase());
+  const name = String(username || '').trim().toLowerCase();
+  const ip = clientIp(req);
+  const keys = [`login:${ip}`, `login:${ip}:${name}`];
+  if (failureCount(keys[0]) >= 50 || failureCount(keys[1]) >= 10) {
+    return send(res, 429, { error: 'Too many wrong attempts. Try again in 15 minutes.' });
+  }
+  const user = users.find(u => u.username === name);
   // Copy-paste often adds stray spaces; they are never part of the password.
-  if (!user || !password || !checkPassword(user, String(password).trim())) {
+  const ok = checkPassword(user || DUMMY_USER, String(password || '').trim());
+  if (!user || !password || !ok) {
+    keys.forEach(recordFailure);
     return send(res, 401, { error: 'Wrong username or password' });
   }
+  failures.delete(keys[1]);
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, { userId: user.id, expires: Date.now() + SESSION_DAYS * 86400e3 });
   saveSessions();
@@ -540,6 +595,9 @@ async function handleApi(req, res, url) {
       msg.usedById = me.id;
       msg.usedAt = Date.now();
     } else if (action[2] === 'unassign') {
+      if (msg.assignedToId && msg.assignedToId !== me.id && me.role !== 'admin') {
+        return send(res, 403, { error: `Only ${msg.assignedTo} or an admin can change this` });
+      }
       msg.assignedTo = null;
       msg.assignedToId = null;
     }
@@ -575,7 +633,11 @@ async function handleApi(req, res, url) {
 
   const cancel = p.match(/^\/api\/waits\/([\w-]+)\/cancel$/);
   if (cancel && req.method === 'POST') {
-    waits = waits.filter(w => w.id !== cancel[1]);
+    const wait = waits.find(w => w.id === cancel[1]);
+    if (wait && wait.userId !== me.id && me.role !== 'admin') {
+      return send(res, 403, { error: `Only ${wait.name} or an admin can cancel this` });
+    }
+    waits = waits.filter(w => w !== wait);
     broadcast('waits', waits);
     return send(res, 200, { ok: true });
   }
@@ -637,6 +699,10 @@ const server = http.createServer(async (req, res) => {
     else if (req.method === 'GET') serveStatic(req, res, url);
     else send(res, 405, 'method not allowed');
   } catch (err) {
+    if (err instanceof HttpError) {
+      if (!res.headersSent) send(res, err.status, { error: err.message });
+      return;
+    }
     console.error(err);
     if (!res.headersSent) send(res, 500, { error: 'server error' });
   }
