@@ -62,6 +62,13 @@ Any "SMS to URL" forwarder app can still post to `POST /api/sms?key=WEBHOOK_KEY&
 ## Testing
 ```bash
 npm test      # 49 server tests: accounts, admin rights, pairing, SMS/WhatsApp, code assignment, live updates, security
-npm run qa    # 53 browser checks in headless Chrome/Edge, desktop + phone size; screenshots in test/qa-output/
+npm run qa    # 117 browser checks (every button) in headless Chrome/Edge, desktop + phone size; screenshots in test/qa-output/
 ```
 Both start their own throwaway server and data folder, so they never touch real accounts or messages.
+
+## Demo and screenshots
+```bash
+npm run demo      # demo on http://localhost:3100 with 4 phones, 3 people and simulated codes (your data is untouched)
+npm run gallery   # with the demo running: screenshots of every screen → test/qa-output/gallery/index.html
+```
+Demo logins: `admin` / `demo-admin`, `asha` / `demo-asha`, `bilal` / `demo-bilal`.

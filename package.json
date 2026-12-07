@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test --test-concurrency=1 test/server.test.js",
-    "qa": "node test/ui-qa.js"
+    "qa": "node test/ui-qa.js",
+    "demo": "node scripts/demo.js",
+    "gallery": "node scripts/gallery.js"
   },
   "engines": {
     "node": ">=20.12"

@@ -260,6 +260,7 @@ async function showMain() {
   $('#menu-name').textContent = me.name;
   $('#menu-role').textContent = `@${me.username} · ${me.role === 'admin' ? 'Admin' : 'Member'}`;
   $('#admin-link').hidden = $('#admin-menu-link').hidden = me.role !== 'admin';
+  $('.sidebar-foot').hidden = me.role !== 'admin';
   // In the Android app the app is already installed; it offers company-phone setup instead.
   $('#get-android').hidden = Boolean(android) || navigator.userAgent.includes('; wv)');
   $('#phone-setup').hidden = $('#change-server').hidden = !android;
@@ -975,6 +976,7 @@ $('#notify').addEventListener('click', async () => {
 
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
+  if (android) return; // already an installed app
   installPrompt = e;
   $('#install').hidden = false;
 });
