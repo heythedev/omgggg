@@ -361,6 +361,19 @@ describe('company phones, pairing and messages', () => {
     assert.equal(msg.sim, '1');
   });
 
+  test('polling fallback: /api/sync is tiny when nothing changed and complete after a change', async () => {
+    const full = await req('/api/sync', { cookie: asha });
+    assert.ok(Array.isArray(full.data.messages) && Array.isArray(full.data.phones) && Array.isArray(full.data.waits));
+    const same = await req(`/api/sync?v=${full.data.v}`, { cookie: asha });
+    assert.deepEqual(same.data, { v: full.data.v });
+    await req('/api/device/messages', { bearer: t1, body: { from: 'SYNC', text: 'Your code is 313131' } });
+    const changed = await req(`/api/sync?v=${full.data.v}`, { cookie: asha });
+    assert.ok(changed.data.v > full.data.v);
+    assert.ok(changed.data.messages.some(m => m.otp === '313131'));
+    assert.ok(!JSON.stringify(changed.data.phones).includes('tokenHash'));
+    assert.equal((await req('/api/sync')).status, 401, 'needs a session');
+  });
+
   test('live updates: new messages, phone changes and requests are pushed to open browsers', async () => {
     const controller = new AbortController();
     const res = await fetch(s.base + '/api/stream', { headers: { cookie: asha }, signal: controller.signal });
@@ -377,6 +390,7 @@ describe('company phones, pairing and messages', () => {
     await sleep(200);
     controller.abort();
     await reading;
+    assert.match(text, /^retry: 3000\n\nevent: hello\n/, 'stream announces itself straight away');
     assert.match(text, /event: sms\ndata: .*424242/);
     assert.match(text, /event: waits/);
     assert.match(text, /event: phones\ndata: .*Phone 3/);

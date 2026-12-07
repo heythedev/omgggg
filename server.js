@@ -340,12 +340,17 @@ setInterval(() => { for (const [k, f] of failures) if (f.reset < Date.now()) fai
 
 // ---------- live updates (Server-Sent Events) ----------
 
+// Some proxies (e.g. Cloudflare quick tunnels) hold streamed responses back entirely, so browsers also poll
+// /api/sync with the last `version` they saw. Every change bumps the version; an unchanged poll is tiny.
 const streams = new Set();
+let version = 1;
 function broadcast(event, data) {
+  version++;
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const res of streams) res.write(payload);
 }
-setInterval(() => { for (const res of streams) res.write(': ping\n\n'); }, 25e3).unref();
+// A named event (not a comment) so the page can tell the stream is really getting through.
+setInterval(() => { for (const res of streams) res.write('event: ping\ndata: {}\n\n'); }, 20e3).unref();
 
 // ---------- phone-side endpoints ----------
 
@@ -586,6 +591,11 @@ async function handleApi(req, res, url) {
   if (p === '/api/messages' && req.method === 'GET') return send(res, 200, messages);
   if (p === '/api/waits' && req.method === 'GET') return send(res, 200, waits);
 
+  if (p === '/api/sync' && req.method === 'GET') {
+    if (Number(url.searchParams.get('v')) === version) return send(res, 200, { v: version });
+    return send(res, 200, { v: version, messages, waits, phones: phones.map(publicPhone) });
+  }
+
   const action = p.match(/^\/api\/messages\/([\w-]+)\/(use|unassign)$/);
   if (action && req.method === 'POST') {
     const msg = messages.find(m => m.id === action[1]);
@@ -645,11 +655,13 @@ async function handleApi(req, res, url) {
   if (p === '/api/stream' && req.method === 'GET') {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-store',
+      // no-transform stops proxies such as Cloudflare from compressing (and so holding back) the stream.
+      'Cache-Control': 'no-store, no-transform',
+      'Content-Encoding': 'identity',
       'X-Accel-Buffering': 'no',
       Connection: 'keep-alive',
     });
-    res.write('retry: 3000\n\n');
+    res.write(`retry: 3000\n\nevent: hello\ndata: ${JSON.stringify({ v: version })}\n\n`);
     res.userId = me.id;
     streams.add(res);
     req.on('close', () => streams.delete(res));

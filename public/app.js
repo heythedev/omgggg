@@ -131,19 +131,54 @@ function renderAll() {
 // ---------- data ----------
 
 async function refresh() {
-  [messages, waits, phones] = await Promise.all([api('/api/messages'), api('/api/waits'), api('/api/phones')]);
-  renderAll();
+  applySync(await api('/api/sync'), false);
 }
+
+// Live updates normally arrive over the event stream. Some proxies (e.g. Cloudflare quick tunnels) hold
+// that stream back, so whenever it hasn't delivered anything recently we poll /api/sync every 3 seconds.
+let syncVersion = 0;
+let streamSeen = 0;
+const streamWorking = () => Date.now() - streamSeen < 45e3;
+
+function applySync(data, announce) {
+  syncVersion = data.v;
+  if (!data.messages) return;
+  const known = new Set(messages.map(m => m.id));
+  const fresh = announce ? data.messages.filter(m => !known.has(m.id)) : [];
+  messages = data.messages;
+  waits = data.waits;
+  phones = data.phones;
+  renderAll();
+  if (fresh.length && view === 'phone') render(fresh[0].id);
+  fresh.slice(0, 3).forEach(alertNewMessage);
+}
+
+function setLive(ok, how) {
+  $('#status').classList.toggle('live', ok);
+  $('#status').title = ok ? `Live (${how})` : 'Reconnecting…';
+}
+
+setInterval(async () => {
+  if (!me || streamWorking()) return;
+  try {
+    applySync(await api(`/api/sync?v=${syncVersion}`), true);
+    setLive(true, 'checking every 3 s');
+  } catch {
+    setLive(false);
+  }
+}, 3000);
 
 function connect() {
   stream?.close();
   stream = new EventSource('/api/stream');
-  stream.onopen = () => { $('#status').classList.add('live'); refresh().catch(() => {}); };
+  const seen = () => { streamSeen = Date.now(); setLive(true, 'instant'); };
+  stream.onopen = () => { refresh().catch(() => {}); };
   stream.onerror = () => {
-    $('#status').classList.remove('live');
+    streamSeen = 0;
     // A 401 closes the stream for good; check whether we were signed out.
     if (stream.readyState === EventSource.CLOSED) api('/api/me').then(connect, () => {});
   };
+  for (const ev of ['hello', 'ping', 'sms', 'update', 'phones', 'waits', 'reset']) stream.addEventListener(ev, seen);
   stream.addEventListener('sms', e => {
     const msg = JSON.parse(e.data);
     if (messages.some(m => m.id === msg.id)) return;

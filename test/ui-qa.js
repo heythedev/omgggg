@@ -247,7 +247,20 @@ const api = async (p, { body, cookie, bearer } = {}) => {
   await ev(`[...document.querySelectorAll('.msg')].find(m => m.innerText.includes('For Admin')).querySelector('.otp').click()`); await sleep(500);
   check(dialogs.some(d => d.includes('requested by Admin')), 'copying someone else\'s code asks for confirmation');
 
-  // ---- 11. Reload keeps you signed in, and the page survives a server restart of the stream ----
+  // ---- 11. Proxy holds the live stream back (like a Cloudflare quick tunnel): polling takes over ----
+  await cdp('Network.enable');
+  await cdp('Network.setBlockedURLs', { urls: ['*/api/stream*'] });
+  await cdp('Page.reload'); await sleep(1500);
+  await ev(`location.hash = '#/all'`); await sleep(300);
+  const sentAt = Date.now();
+  await api('/api/device/messages', { bearer: t2, body: { source: 'whatsapp', from: 'Blinkit', text: 'Your Blinkit OTP is 271828' } });
+  const arrived = await waitFor(async () => (await text('#list')).includes('271828'), 8000);
+  check(arrived, 'with the live stream blocked, a new code still appears (polling fallback)', arrived ? `${Date.now() - sentAt} ms` : 'not shown after 8 s');
+  check(await ev(`document.querySelector('#status').classList.contains('live')`), 'status dot stays green while polling');
+  check((await ev(`document.querySelector('#status').title`)).includes('every 3 s'), 'status dot explains it is checking every 3 s');
+  await cdp('Network.setBlockedURLs', { urls: [] });
+
+  // ---- 12. Reload keeps you signed in, and the page survives a server restart of the stream ----
   await cdp('Page.reload'); await sleep(1500);
   check(await visible('#view-phone') || await visible('#view-phones'), 'reload keeps the member signed in');
   check(await ev(`document.querySelector('#status').classList.contains('live')`), 'live-connection dot is green');
