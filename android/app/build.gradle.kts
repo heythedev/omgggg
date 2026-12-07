@@ -13,8 +13,8 @@ android {
         // 35 would force edge-to-edge drawing on Android 15, putting the inbox under the status and
         // navigation bars. This app is installed directly (not from the Play Store), so 34 is fine.
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildTypes {

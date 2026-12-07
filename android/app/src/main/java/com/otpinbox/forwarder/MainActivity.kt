@@ -3,14 +3,15 @@ package com.otpinbox.forwarder
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
-import android.view.Menu
-import android.view.MenuItem
+import android.view.View
+import android.webkit.JavascriptInterface
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -32,6 +33,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        window.statusBarColor = Color.parseColor(if (night) "#0A0D14" else "#F5F7FB")
+        window.navigationBarColor = window.statusBarColor
+        @Suppress("DEPRECATION")
+        if (!night) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         if (Prefs.server(this).isEmpty()) showServerForm() else showInbox()
     }
 
@@ -81,6 +87,11 @@ class MainActivity : Activity() {
                 showInbox()
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
+        root.addView(Button(this).apply {
+            text = "This is a company phone: set it up"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(this@MainActivity, PhoneSetupActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * dp).toInt() })
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
@@ -113,6 +124,8 @@ class MainActivity : Activity() {
                 }
             }
             setDownloadListener { url, _, _, _, _ -> openInBrowser(Uri.parse(url)) }
+            // Lets the web app's account menu offer "Company phone setup" and "Change server address".
+            addJavascriptInterface(Bridge(), "OtpInboxAndroid")
         }
         web = view
         setContentView(view)
@@ -120,10 +133,13 @@ class MainActivity : Activity() {
     }
 
     private fun offlinePage() = """
-        <html><body style="font-family:sans-serif;padding:24px;text-align:center">
-        <h3>Can't reach OTP Inbox</h3>
-        <p>Check the internet connection, then use ⋮ → Reload.</p>
-        <p style="color:#888">${Prefs.server(this)}</p></body></html>
+        <html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body style="font-family:system-ui,sans-serif;padding:48px 24px;text-align:center;color:#0e1525;background:#f5f7fb">
+        <h2 style="margin:0 0 8px">Can't reach OTP Inbox</h2>
+        <p style="color:#6b7690;margin:0 0 24px">Check the internet connection and try again.</p>
+        <button onclick="OtpInboxAndroid.reload()" style="font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 22px;background:#2563eb;color:#fff">Try again</button>
+        <p style="margin-top:24px"><a href="#" onclick="OtpInboxAndroid.changeServer();return false" style="color:#2563eb">Change server address</a></p>
+        <p style="color:#9aa3b5;font-size:13px">${Prefs.server(this)}</p></body></html>
     """.trimIndent()
 
     private fun openInBrowser(uri: Uri) {
@@ -136,27 +152,19 @@ class MainActivity : Activity() {
         if (w != null && w.canGoBack()) w.goBack() else super.onBackPressed()
     }
 
-    // ---------- menu ----------
+    // ---------- bridge for the web app ----------
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, 1, 0, "Reload")
-        menu.add(0, 2, 0, if (Prefs.isPaired(this)) "Company phone: ${Prefs.phoneName(this)}" else "Company phone setup")
-        menu.add(0, 3, 0, "Change server address")
-        return true
-    }
+    inner class Bridge {
+        @JavascriptInterface
+        fun openPhoneSetup() = runOnUiThread { startActivity(Intent(this@MainActivity, PhoneSetupActivity::class.java)) }
 
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        menu.findItem(2)?.title = if (Prefs.isPaired(this)) "Company phone: ${Prefs.phoneName(this)}" else "Company phone setup"
-        return super.onPrepareOptionsMenu(menu)
-    }
+        @JavascriptInterface
+        fun changeServer() = runOnUiThread { showServerForm() }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            1 -> showInbox()
-            2 -> startActivity(Intent(this, PhoneSetupActivity::class.java))
-            3 -> showServerForm()
-            else -> return super.onOptionsItemSelected(item)
-        }
-        return true
+        @JavascriptInterface
+        fun reload() = runOnUiThread { showInbox() }
+
+        @JavascriptInterface
+        fun phoneName(): String = if (Prefs.isPaired(this@MainActivity)) Prefs.phoneName(this@MainActivity) else ""
     }
 }

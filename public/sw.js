@@ -1,5 +1,5 @@
 // Caches only the app shell so the installed app opens instantly. API data is never cached.
-const CACHE = 'otp-inbox-v8';
+const CACHE = 'otp-inbox-v11';
 const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/icon.svg', '/icon-192.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => {

@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>OTP Inbox</title>
-  <meta name="theme-color" content="#2563eb">
+  <meta name="description" content="Codes from the company phones, shared with the team.">
+  <meta name="theme-color" content="#2563eb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a0d14" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png">
@@ -13,112 +15,159 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <section id="login" class="login" hidden>
-    <form id="login-form" class="card login-card">
-      <img src="/icon.svg" alt="" width="56" height="56">
-      <h1>OTP Inbox</h1>
-      <p class="muted">Codes from the company phones, shared with the team.</p>
-      <label>Username <input name="username" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
-      <label>Password <input name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
-      <button type="submit">Sign in</button>
-      <p id="login-error" class="error" role="alert"></p>
-    </form>
+
+  <!-- ======================= Sign in ======================= -->
+  <section id="login" class="auth" hidden>
+    <aside class="auth-art" aria-hidden="true">
+      <div class="auth-brand"><img src="/icon.svg" alt="" width="36" height="36"> OTP Inbox</div>
+      <div class="auth-copy">
+        <h1>Every company code, in one shared inbox.</h1>
+        <p>SMS and WhatsApp codes from your company phones appear here in seconds, marked for whoever asked for them.</p>
+        <ul class="auth-features">
+          <li><span class="fi" data-icon="phone"></span> All company phones in one place</li>
+          <li><span class="fi" data-icon="star"></span> Codes marked for the person who requested them</li>
+          <li><span class="fi" data-icon="zap"></span> Delivered live, on any device</li>
+        </ul>
+      </div>
+      <div class="preview">
+        <div class="preview-ribbon"><span data-icon="star"></span> This code is for you</div>
+        <div class="preview-head"><span class="avatar sm av-teal">HB</span><div><strong>VM-HDFCBK</strong><div class="muted">SMS · Phone 1 · just now</div></div></div>
+        <div class="preview-code"><span>739 215</span><em><span data-icon="copy"></span> Copy</em></div>
+      </div>
+    </aside>
+
+    <div class="auth-side">
+      <form id="login-form" class="auth-card" novalidate>
+        <div class="mobile-brand"><img src="/icon.svg" alt="" width="34" height="34"> OTP Inbox</div>
+        <h2>Welcome back</h2>
+        <p class="lead">Sign in with the account your admin created for you.</p>
+        <label class="field"><span>Username</span>
+          <div class="input-icon"><span data-icon="user"></span>
+            <input class="input" name="username" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="e.g. asha">
+          </div>
+        </label>
+        <label class="field"><span>Password</span>
+          <div class="input-icon"><span data-icon="lock"></span>
+            <input class="input" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="Your password">
+            <button type="button" class="icon-btn reveal" id="reveal" aria-label="Show password" data-icon="eye"></button>
+          </div>
+        </label>
+        <p id="login-error" class="form-error" role="alert"></p>
+        <button type="submit" class="btn lg block" id="login-submit">Sign in</button>
+        <p class="auth-foot">Forgot your password? Ask your admin to reset it.</p>
+      </form>
+    </div>
   </section>
 
-  <section id="main" hidden>
-    <header class="bar">
-      <button id="back" class="ghost icon-btn" hidden aria-label="Back to phones">←</button>
-      <a class="brand" href="#/"><img src="/icon.svg" alt="" width="28" height="28"> OTP Inbox</a>
-      <span id="status" class="status" title="Live connection">●</span>
-      <div class="spacer"></div>
-      <button id="install" class="ghost" hidden>Install app</button>
-      <button id="notify" class="ghost" hidden>Enable alerts</button>
-      <a id="admin-link" class="ghost btn-link" href="#/admin" hidden>⚙ Manage</a>
-      <button id="account" class="ghost"><span id="me"></span> ▾</button>
-      <div id="account-menu" class="menu card" hidden>
-        <a id="get-android" class="menu-item" href="/otp-inbox.apk">📱 Get the Android app</a>
-        <button id="change-password" class="menu-item">Change password</button>
-        <button id="logout" class="menu-item">Sign out</button>
+  <!-- ======================= App ======================= -->
+  <div id="main" class="shell" hidden>
+    <aside class="sidebar" aria-label="Navigation">
+      <a class="brand" href="#/"><img src="/icon.svg" alt="" width="30" height="30"> OTP Inbox</a>
+      <nav class="nav">
+        <a class="nav-item" data-nav="home" href="#/"><span data-icon="grid"></span><span class="grow">Overview</span></a>
+        <a class="nav-item" data-nav="all" href="#/all"><span data-icon="inbox"></span><span class="grow">All messages</span><span class="badge soft" id="nav-all-count"></span></a>
+        <div class="nav-label">Company phones</div>
+        <div id="phone-nav" class="nav"></div>
+      </nav>
+      <div class="sidebar-foot">
+        <a id="admin-link" class="nav-item" data-nav="admin" href="#/admin" hidden><span data-icon="settings"></span><span class="grow">Manage</span></a>
       </div>
-    </header>
+    </aside>
 
-    <!-- Home: pick a phone -->
-    <main id="view-phones" class="page" hidden>
-      <h2>Company phones</h2>
-      <p class="muted">Tap a phone to see its SMS and WhatsApp codes.</p>
-      <div id="phone-grid" class="phone-grid"></div>
-    </main>
-
-    <!-- One phone (or all phones) -->
-    <main id="view-phone" class="page" hidden>
-      <div id="phone-head" class="phone-head"></div>
-      <form id="wait-form" class="card wait-form">
-        <div>
-          <strong>About to request an OTP?</strong>
-          <p class="muted small-text">Tell the team first. The next code from that service on this phone is marked as yours.</p>
+    <div class="content">
+      <header class="topbar" id="topbar">
+        <button id="back" class="icon-btn mobile-only" hidden aria-label="Back" data-icon="chevron-left"></button>
+        <a class="brand mobile-only" href="#/"><img src="/icon.svg" alt="" width="28" height="28"> OTP Inbox</a>
+        <div class="spacer"></div>
+        <span id="status" class="live-pill" title="Connecting…"><span class="dot"></span><span class="label">Live</span></span>
+        <button id="install" class="btn secondary sm install-btn" hidden><span data-icon="download"></span><span class="label">Install app</span></button>
+        <button id="notify" class="icon-btn" hidden aria-label="Turn on alerts" title="Turn on desktop alerts" data-icon="bell"></button>
+        <div class="account">
+          <button id="account" class="account-btn" aria-haspopup="menu"><span id="me-avatar" class="avatar sm"></span><span id="me" class="who"></span><span data-icon="chevron-down"></span></button>
+          <div id="account-menu" class="menu" role="menu" hidden>
+            <div class="menu-head"><span id="menu-avatar" class="avatar"></span><div><strong id="menu-name"></strong><span id="menu-role" class="muted small"></span></div></div>
+            <a id="admin-menu-link" class="menu-item" href="#/admin" hidden><span data-icon="settings"></span> Manage phones &amp; team</a>
+            <button id="phone-setup" class="menu-item" hidden><span data-icon="phone"></span> <span id="phone-setup-label">Company phone setup</span></button>
+            <button id="change-server" class="menu-item" hidden><span data-icon="wifi"></span> Change server address</button>
+            <a id="get-android" class="menu-item" href="/otp-inbox.apk"><span data-icon="download"></span> Get the Android app</a>
+            <button id="change-password" class="menu-item"><span data-icon="key"></span> Change password</button>
+            <button id="logout" class="menu-item danger"><span data-icon="logout"></span> Sign out</button>
+          </div>
         </div>
-        <div class="wait-row">
-          <input id="service" list="services" placeholder="Service, e.g. HDFC, Amazon (optional)" maxlength="40" aria-label="Service">
-          <datalist id="services"></datalist>
-          <button type="submit">I need a code</button>
+      </header>
+
+      <!-- Overview -->
+      <main id="view-phones" class="page" hidden>
+        <div class="page-head">
+          <div><h1 id="greeting">Overview</h1><p id="overview-sub">Pick a phone to see its codes.</p></div>
         </div>
-        <div id="waits" class="waits"></div>
-      </form>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-source="">All</button>
-        <button class="tab" data-source="sms">SMS</button>
-        <button class="tab" data-source="whatsapp">WhatsApp</button>
-      </div>
-      <div class="filter-row">
-        <input id="search" type="search" placeholder="Search sender or text…" aria-label="Search">
-        <label class="check"><input id="only-mine" type="checkbox"> Only mine</label>
-      </div>
-      <div id="list" class="list" aria-live="polite"></div>
-      <p id="empty" class="muted center" hidden>No messages yet. New ones appear here instantly.</p>
-    </main>
+        <div class="stats" id="stats"></div>
+        <div class="section-title"><h2>Company phones</h2></div>
+        <div id="phone-grid" class="phone-grid"></div>
+      </main>
 
-    <!-- Admin -->
-    <main id="view-admin" class="page" hidden>
-      <h2>Phones</h2>
-      <div id="admin-phones" class="admin-list"></div>
-      <form id="add-phone" class="card admin-form">
-        <strong>Add a company phone</strong>
-        <div class="form-row">
-          <input name="name" placeholder="Name, e.g. Sales phone" maxlength="40" required>
-          <input name="numbers" placeholder="Number(s), e.g. +91 98765 43210" maxlength="80">
-          <button type="submit">Add phone</button>
+      <!-- One phone / all messages -->
+      <main id="view-phone" class="page" hidden>
+        <div id="phone-head"></div>
+
+        <form id="wait-form" class="card request">
+          <div class="request-head">
+            <span class="ri" data-icon="key"></span>
+            <div>
+              <h2>About to request a code?</h2>
+              <p id="wait-hint">Tell the team first. The next code from that service is marked as yours, so nobody uses it by mistake.</p>
+            </div>
+          </div>
+          <div class="request-row">
+            <div class="input-icon"><span data-icon="search"></span>
+              <input id="service" class="input" list="services" placeholder="Which service? e.g. HDFC, Amazon (optional)" maxlength="40" aria-label="Service">
+            </div>
+            <datalist id="services"></datalist>
+            <button type="submit" class="btn"><span data-icon="star"></span> I need a code</button>
+          </div>
+          <div id="waits" class="waits"></div>
+        </form>
+
+        <div class="toolbar">
+          <div class="seg" role="tablist" aria-label="Message type">
+            <button type="button" class="tab active" data-source="" role="tab"><span data-icon="inbox"></span> All <span class="n" data-count=""></span></button>
+            <button type="button" class="tab" data-source="sms" role="tab"><span data-icon="sms"></span> SMS <span class="n" data-count="sms"></span></button>
+            <button type="button" class="tab" data-source="whatsapp" role="tab"><span data-icon="whatsapp"></span> WhatsApp <span class="n" data-count="whatsapp"></span></button>
+          </div>
+          <div class="input-icon"><span data-icon="search"></span>
+            <input id="search" class="input" type="search" placeholder="Search sender or text" aria-label="Search">
+          </div>
+          <label class="switch"><input id="only-mine" type="checkbox"> Only mine</label>
         </div>
-      </form>
-      <div id="pair-box" class="card pair-box" hidden></div>
 
-      <h2>Team members</h2>
-      <div id="admin-users" class="admin-list"></div>
-      <form id="add-user" class="card admin-form">
-        <strong>Add a team member</strong>
-        <div class="form-row">
-          <input name="name" placeholder="Full name" maxlength="40" required>
-          <input name="username" placeholder="Username" maxlength="32" autocapitalize="off" required>
-          <input name="password" placeholder="Password (6+ characters)" autocapitalize="off" required>
-          <select name="role" aria-label="Role"><option value="member">Member</option><option value="admin">Admin</option></select>
-          <button type="submit">Add</button>
+        <div id="list" class="list" aria-live="polite"></div>
+        <div id="empty" class="list-empty" hidden><span data-icon="inbox"></span><span id="empty-text">No messages yet. New ones appear here instantly.</span></div>
+      </main>
+
+      <!-- Manage -->
+      <main id="view-admin" class="page" hidden>
+        <div class="page-head">
+          <div><h1>Manage</h1><p>Company phones and the people who can see their codes.</p></div>
+          <div class="seg" role="tablist" aria-label="Manage section">
+            <button type="button" class="active" data-admin-tab="phones"><span data-icon="phone"></span> Phones</button>
+            <button type="button" data-admin-tab="team"><span data-icon="users"></span> Team</button>
+          </div>
         </div>
-      </form>
-    </main>
-  </section>
 
-  <dialog id="password-dialog" class="card">
-    <form id="password-form" method="dialog" class="dialog-form">
-      <strong>Change your password</strong>
-      <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
-      <label>New password <input name="next" type="password" autocomplete="new-password" minlength="6" required></label>
-      <p id="password-error" class="error" role="alert"></p>
-      <div class="dialog-actions">
-        <button type="button" class="ghost" id="password-cancel">Cancel</button>
-        <button type="submit">Save</button>
-      </div>
-    </form>
-  </dialog>
+        <section id="admin-phones-panel" class="panel">
+          <div class="section-title"><h2>Company phones</h2><button id="add-phone-btn" class="btn sm"><span data-icon="plus"></span> Add phone</button></div>
+          <div id="admin-phones" class="admin-list"></div>
+        </section>
 
-  <div id="toast" class="toast" role="status"></div>
+        <section id="admin-team-panel" class="panel" hidden>
+          <div class="section-title"><h2>Team members</h2><button id="add-user-btn" class="btn sm"><span data-icon="plus"></span> Add member</button></div>
+          <div id="admin-users" class="admin-list"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="modal" class="modal"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"><span class="ti"></span><span class="tt"></span></div>
 </body>
 </html>
