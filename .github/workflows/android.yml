@@ -57,9 +57,18 @@ jobs:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.p12
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          gradle assembleRelease -PversionCode=${{ github.run_number }}
+          # Build errors are also turned into annotations, so they show on the run page without opening the log.
+          if ! gradle assembleRelease -PversionCode=${{ github.run_number }} > build.log 2>&1; then
+            cat build.log
+            grep -E "^e: |What went wrong|Execution failed|Caused by|error:" build.log | head -20 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+          tail -5 build.log
           cp app/build/outputs/apk/release/app-release.apk ../otp-inbox.apk
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs ../otp-inbox.apk | head -3
+          APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          "$APKSIGNER" verify --print-certs ../otp-inbox.apk > signer.txt 2>&1 || { cat signer.txt; echo "::error::APK signature check failed"; exit 1; }
+          cat signer.txt
+          echo "::notice::Signed by: $(grep -m1 'certificate DN' signer.txt)"
 
       - name: Write version.json
         env:
