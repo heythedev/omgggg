@@ -61,6 +61,7 @@ class NotificationListener : NotificationListenerService() {
         recent.addLast(key)
         if (recent.size > 50) recent.removeFirst()
 
+        Prefs.markForwarded(this, if (source == "sms") "sms" else "whatsapp")
         Outbox.enqueueAndSend(this, JSONObject()
             .put("source", source)
             .put("from", from)

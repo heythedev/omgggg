@@ -185,6 +185,8 @@ const publicPhone = p => ({
   paired: Boolean(p.tokenHash),
   legacy: Boolean(p.legacy),
   lastSeen: p.lastSeen || 0,
+  lastSmsAt: p.lastSmsAt || 0,
+  lastWhatsAppAt: p.lastWhatsAppAt || 0,
   online: Boolean(p.lastSeen && Date.now() - p.lastSeen < ONLINE_MS),
   status: p.status || null,
 });
@@ -239,6 +241,11 @@ function addMessage(phone, raw) {
   const dup = messages.find(m => m.phoneId === phone.id && m.source === source && m.text === text &&
     (source === 'sms' || m.from === from) && Date.now() - m.receivedAt < 120e3);
   if (dup) return null;
+  // When this phone last forwarded a real SMS / WhatsApp message (shown on its page to spot problems).
+  if (from !== 'OTP Inbox test') {
+    if (source === 'sms') phone.lastSmsAt = Date.now();
+    else phone.lastWhatsAppAt = Date.now();
+  }
 
   const msg = {
     id: crypto.randomUUID(),
@@ -442,6 +449,7 @@ async function handleDevice(req, res, p) {
     const list = Array.isArray(body.messages) ? body.messages : [body];
     const accepted = list.slice(0, 200).map(m => addMessage(phone, m)).filter(Boolean).length;
     touchPhone(phone);
+    if (accepted) broadcastPhones(); // updates "last SMS / WhatsApp" on open pages
     return send(res, 200, { ok: true, accepted });
   }
 
@@ -453,6 +461,7 @@ async function handleDevice(req, res, p) {
       sms: Boolean(body.sms),
       notifications: Boolean(body.notifications),
       appVersion: String(body.appVersion || '').slice(0, 20),
+      smsApp: String(body.smsApp || '').slice(0, 80),
     });
     return send(res, 200, { ok: true, phone: publicPhone(phone) });
   }

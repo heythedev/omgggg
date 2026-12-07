@@ -34,8 +34,9 @@ class PhoneSetupActivity : Activity() {
             setPadding(dp(20), dp(20), dp(20), dp(32))
         }
         setContentView(ScrollView(this).apply { addView(root) })
-        setTitle("Company phone setup")
-        actionBar?.setDisplayHomeAsUpEnabled(true)
+        setTitle("Company phone")
+        // On a company phone this screen is the app's home; elsewhere it is opened from the inbox menu.
+        actionBar?.setDisplayHomeAsUpEnabled(Prefs.wantsInbox(this))
     }
 
     override fun onNavigateUp(): Boolean {
@@ -76,7 +77,7 @@ class PhoneSetupActivity : Activity() {
         text("An admin creates the pairing code in OTP Inbox: ⚙ Manage → Phones → Add phone.")
 
         val server = input("Server address, e.g. https://otp.yourcompany.com", InputType.TYPE_TEXT_VARIATION_URI)
-        server.setText(Prefs.server(this))
+        server.setText(Prefs.server(this).ifEmpty { Prefs.DEFAULT_SERVER })
         val code = input("Pairing code, e.g. ABCD-1234",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         val error = text("").apply { setTextColor(Color.parseColor("#DC2626")) }
@@ -106,8 +107,10 @@ class PhoneSetupActivity : Activity() {
     // ---------- paired ----------
 
     private fun renderPaired() {
-        title("✓ Connected as ${Prefs.phoneName(this)}")
+        title("✓ Forwarding as ${Prefs.phoneName(this)}")
         text(Prefs.server(this)).apply { setTextColor(Color.GRAY) }
+        val ago = { ts: Long -> if (ts == 0L) "not yet" else android.text.format.DateUtils.getRelativeTimeSpanString(ts).toString() }
+        note("Last SMS forwarded: ${ago(Prefs.lastForwarded(this, "sms"))}\nLast WhatsApp code forwarded: ${ago(Prefs.lastForwarded(this, "whatsapp"))}")
         text("Turn on everything below. Then leave this phone on, charging and connected to the internet.")
 
         val notif = Status.notificationAccess(this)
@@ -156,9 +159,15 @@ class PhoneSetupActivity : Activity() {
                 runOnUiThread { result.text = if (left == 0) "✓ Sent. Check OTP Inbox on a computer." else "Not sent yet. Check the internet connection." }
             }
         }
+        button("Open the inbox on this phone (needs a login)", primary = false) {
+            Prefs.setWantsInbox(this, true)
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+        }
         text("App version ${Updater.installedName(this)}").apply { setTextColor(Color.GRAY); textSize = 13f }
         button("Disconnect this phone", primary = false) {
             Prefs.unpair(this)
+            Prefs.setWantsInbox(this, false)
             render()
         }
     }

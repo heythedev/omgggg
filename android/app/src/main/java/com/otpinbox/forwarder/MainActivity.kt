@@ -42,7 +42,15 @@ class MainActivity : Activity() {
         window.navigationBarColor = window.statusBarColor
         @Suppress("DEPRECATION")
         if (!night) window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-        if (Prefs.server(this).isEmpty()) showServerForm() else showInbox()
+        when {
+            // Company phones only forward messages: their home screen is the forwarding status, no login.
+            Prefs.isPaired(this) && !Prefs.wantsInbox(this) -> {
+                startActivity(Intent(this, PhoneSetupActivity::class.java))
+                finish()
+            }
+            Prefs.server(this).isEmpty() || !Prefs.wantsInbox(this) -> showServerForm()
+            else -> showInbox()
+        }
     }
 
     override fun onResume() {
@@ -132,36 +140,62 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "Enter your company's OTP Inbox address. Your admin can tell you what it is."
-            textSize = 15f
-            setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
+            text = "How will this phone be used?"
+            textSize = 16f
+            setPadding(0, (8 * dp).toInt(), 0, (12 * dp).toInt())
         })
         val input = EditText(this).apply {
-            hint = "e.g. https://otp.yourcompany.com"
+            hint = "Server address"
             inputType = InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine()
-            setText(Prefs.server(this@MainActivity))
+            setText(Prefs.server(this@MainActivity).ifEmpty { Prefs.DEFAULT_SERVER })
         }
-        root.addView(input)
         val error = TextView(this).apply { setTextColor(Color.parseColor("#DC2626")) }
-        root.addView(error)
-        root.addView(Button(this).apply {
-            text = "Continue"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply { cornerRadius = 8 * dp; setColor(Color.parseColor("#2563EB")) }
-            setOnClickListener {
-                val s = input.text.toString().trim()
-                if (s.isEmpty()) { error.text = "Enter the address first."; return@setOnClickListener }
-                Prefs.setServer(this@MainActivity, Api.baseUrl(s))
+        fun server(): String? {
+            val s = input.text.toString().trim()
+            if (s.isEmpty()) { error.text = "Enter the server address first."; return null }
+            return Api.baseUrl(s)
+        }
+        // Two clear choices, each a big card-like button with a one-line explanation.
+        fun choice(title: String, help: String, primary: Boolean, onClick: () -> Unit) {
+            root.addView(Button(this).apply {
+                text = "$title\n$help"
+                isAllCaps = false
+                textSize = 15f
+                gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+                setPadding((18 * dp).toInt(), (16 * dp).toInt(), (18 * dp).toInt(), (16 * dp).toInt())
+                setTextColor(if (primary) Color.WHITE else Color.parseColor("#0E1525"))
+                background = GradientDrawable().apply {
+                    cornerRadius = 14 * dp
+                    setColor(Color.parseColor(if (primary) "#2563EB" else "#FFFFFF"))
+                    if (!primary) setStroke((1 * dp).toInt(), Color.parseColor("#CFD6E3"))
+                }
+                setOnClickListener { onClick() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() })
+        }
+        choice("📱  This is a company phone", "It receives the OTPs. Forward its SMS and WhatsApp codes to the team. No login needed, just a pairing code from your admin.", true) {
+            server()?.let { s ->
+                Prefs.setServer(this, s)
+                Prefs.setWantsInbox(this, false)
+                startActivity(Intent(this, PhoneSetupActivity::class.java))
+                finish()
+            }
+        }
+        choice("👤  I want to see the codes", "Sign in with your own account to read the codes from all company phones.", false) {
+            server()?.let { s ->
+                Prefs.setServer(this, s)
+                Prefs.setWantsInbox(this, true)
                 showInbox()
             }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
-        root.addView(Button(this).apply {
-            text = "This is a company phone: set it up"
-            isAllCaps = false
-            setOnClickListener { startActivity(Intent(this@MainActivity, PhoneSetupActivity::class.java)) }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * dp).toInt() })
+        }
+        root.addView(error)
+        root.addView(TextView(this).apply {
+            text = "Server address"
+            textSize = 13f
+            setTextColor(Color.GRAY)
+            setPadding(0, (24 * dp).toInt(), 0, 0)
+        })
+        root.addView(input)
         setContentView(ScrollView(this).apply { addView(root) })
     }
 

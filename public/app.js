@@ -539,6 +539,10 @@ function renderOverview() {
 
 // ---------- one phone ----------
 
+// Versions before 2.0 used the SMS broadcast, which many phones (e.g. Xiaomi) block.
+const appOutdated = p => /^1./.test(p.status?.appVersion || '');
+const lastSeenText = ts => (ts ? timeAgo(ts) : 'not yet');
+
 function healthChips(p) {
   const st = p.status || {};
   const chips = [el('span', { class: `chip ${p.online ? 'ok' : 'bad'}` }, el('span', { class: `dot ${p.online ? 'on' : 'off'}` }),
@@ -549,6 +553,7 @@ function healthChips(p) {
     chips.push(el('span', { class: `chip ${st.notifications === false ? 'bad' : 'ok'}` }, ic('whatsapp'), st.notifications === false ? 'WhatsApp off' : 'WhatsApp on'));
   }
   if (st.model) chips.push(el('span', { class: 'chip' }, ic('phone'), st.model));
+  if (st.appVersion) chips.push(el('span', { class: `chip ${appOutdated(p) ? 'bad' : ''}` }, `App ${st.appVersion}`));
   return chips;
 }
 
@@ -568,10 +573,12 @@ function renderPhoneHead() {
   if (p.paired && st.notifications === false) warnings.push('Notification access is off, so WhatsApp codes won\'t arrive. Turn it on in the app on the phone.');
   if (!p.online) warnings.push(p.lastSeen ? `This phone was last seen ${timeAgo(p.lastSeen)}. Check it's switched on and has internet.` : 'This phone has never connected. Pair it from ⚙ Manage.');
   if (st.battery != null && st.battery < 15) warnings.push(`Battery is at ${st.battery}%. Please put the phone on charge.`);
+  if (appOutdated(p)) warnings.push(`This phone runs an old version of the app (${st.appVersion}) that can't read SMS on many phones. Uninstall it and install the latest app from ${location.host}/otp-inbox.apk, then pair again.`);
   $('#phone-head').replaceChildren(
     el('div', { class: `phone-hero ${phoneColor(p.id)}` },
       el('span', { class: 'phone-avatar' }, ic('phone')),
-      el('div', { class: 'grow' }, el('h1', {}, p.name), el('div', { class: 'nums' }, p.numbers || 'No number added')),
+      el('div', { class: 'grow' }, el('h1', {}, p.name), el('div', { class: 'nums' }, p.numbers || 'No number added'),
+        p.paired ? el('div', { class: 'nums small' }, `Last SMS forwarded: ${lastSeenText(p.lastSmsAt)} · last WhatsApp: ${lastSeenText(p.lastWhatsAppAt)}`) : null),
       el('div', { class: 'health' }, ...healthChips(p))),
     warnings.length ? el('div', { class: 'alerts' }, ...warnings.map(w => el('div', { class: 'alert' }, ic('alert'), el('span', {}, w)))) : '',
   );
@@ -723,6 +730,8 @@ function renderAdminPhones() {
         el('div', { class: 'sub' },
           p.numbers || 'No number',
           st.model ? ` · ${st.model}` : '',
+          st.appVersion ? ` · app ${st.appVersion}${appOutdated(p) ? ' (outdated)' : ''}` : '',
+          p.paired ? ` · last SMS ${lastSeenText(p.lastSmsAt)}` : '',
           ` · ${p.lastSeen ? `last seen ${timeAgo(p.lastSeen)}` : 'never connected'}`)),
       el('div', { class: 'admin-actions' },
         el('button', { class: 'btn ghost sm', onclick: () => editPhone(p) }, ic('edit'), 'Edit'),

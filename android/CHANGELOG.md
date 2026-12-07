@@ -1,5 +1,10 @@
 # OTP Inbox for Android
 
+## 2.1
+- First screen asks how the phone is used. Company phones need no login: just a pairing code.
+- Company phones open to a status screen showing when the last SMS and WhatsApp code were forwarded.
+- The server address is filled in for you.
+
 ## 2.0.13
 - Clearer "what's new" text in update messages.
 

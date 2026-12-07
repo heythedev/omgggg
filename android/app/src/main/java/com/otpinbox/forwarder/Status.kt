@@ -32,5 +32,6 @@ object Status {
             .put("notifications", notificationAccess(c))
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("appVersion", version)
+            .put("smsApp", android.provider.Telephony.Sms.getDefaultSmsPackage(c) ?: "")
     }
 }
