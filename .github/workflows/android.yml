@@ -14,6 +14,11 @@ on:
 permissions:
   contents: write
 
+# One build at a time, so releases are published in order.
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
