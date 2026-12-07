@@ -72,12 +72,13 @@ jobs:
           echo "::notice::Signed by: $(grep -m1 'certificate DN' signer.txt)"
 
       - name: Write version.json
-        env:
-          NOTES: ${{ github.event.head_commit.message }}
         run: |
           REPO="${{ github.repository }}"
           node -e '
-            const notes = (process.env.NOTES || "").split("\n")[0].slice(0, 200);
+            // "What is new" shown in the app: the first section of android/CHANGELOG.md.
+            const log = require("fs").readFileSync("android/CHANGELOG.md", "utf8");
+            const section = (log.split(/^## /m)[1] || "").split("\n").slice(1).join("\n").trim();
+            const notes = section.replace(/\n\s+/g, " ").slice(0, 400);
             require("fs").writeFileSync("version.json", JSON.stringify({
               versionCode: Number(process.argv[1]),
               versionName: "2.0." + process.argv[1],

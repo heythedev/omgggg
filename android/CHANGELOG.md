@@ -1,5 +1,8 @@
 # OTP Inbox for Android
 
+## 2.0.13
+- Clearer "what's new" text in update messages.
+
 ## 2.0
 - SMS are read from the Messages app's notifications, so they arrive on Xiaomi/Redmi/POCO too and the
   app no longer needs the SMS permission (one less reason for Play Protect warnings).
