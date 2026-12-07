@@ -1,0 +1,30 @@
+# Render Blueprint: New → Blueprint → pick this repo. Render asks for the values marked sync: false.
+services:
+  - type: web
+    name: otp-inbox
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: echo "No dependencies to install"
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      # The free plan has no permanent disk, so accounts and phones are kept in Upstash (free).
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: WEBHOOK_KEY
+        generateValue: true
+      # Render sits behind a proxy; this makes the login limit use each visitor's real IP.
+      - key: TRUST_PROXY
+        value: "true"
+      - key: SECURE_COOKIE
+        value: "true"

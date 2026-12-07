@@ -22,9 +22,44 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // ---------- persistence ----------
+// Data lives in JSON files in DATA_DIR. Hosts without a permanent disk (e.g. Render's free plan) can also
+// keep it in an Upstash Redis database: set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.
 
-function loadJson(name, fallback) {
+const REDIS_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
+const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const useRedis = Boolean(REDIS_URL && REDIS_TOKEN);
+const redisKey = name => encodeURIComponent(`otpinbox:${name}`);
+
+async function redis(command, body) {
+  const res = await fetch(`${REDIS_URL}/${command}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
+    body,
+  });
+  if (!res.ok) throw new Error(`Upstash answered ${res.status}`);
+  return (await res.json()).result;
+}
+
+function loadLocal(name, fallback) {
   try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), 'utf8')); } catch { return fallback; }
+}
+
+async function loadJson(name, fallback) {
+  if (useRedis) {
+    const raw = await redis(`get/${redisKey(name)}`);
+    if (raw != null) return JSON.parse(raw);
+  }
+  return loadLocal(name, fallback);
+}
+
+// Remote writes for the same file are chained, so an older value can never overwrite a newer one.
+const remoteChains = {};
+function writeRemote(name, json) {
+  if (!useRedis) return Promise.resolve();
+  remoteChains[name] = (remoteChains[name] || Promise.resolve())
+    .then(() => redis(`set/${redisKey(name)}`, json))
+    .catch(err => console.error(`Could not save ${name} to Upstash: ${err.message}`));
+  return remoteChains[name];
 }
 
 // Writes are batched (200 ms) so a burst of changes costs one write; pending ones are flushed on shutdown.
@@ -35,29 +70,42 @@ function saveJson(name, value) {
   pendingSaves[name] = value;
   saveTimers[name] = setTimeout(() => {
     delete pendingSaves[name];
+    const json = JSON.stringify(value);
     const file = path.join(DATA_DIR, name);
-    fs.writeFile(file + '.tmp', JSON.stringify(value), err => {
+    fs.writeFile(file + '.tmp', json, err => {
       if (!err) fs.rename(file + '.tmp', file, () => {});
     });
+    writeRemote(name, json);
   }, 200);
 }
 
-function flushSaves() {
+async function flushSaves() {
   for (const [name, value] of Object.entries(pendingSaves)) {
+    clearTimeout(saveTimers[name]);
+    const json = JSON.stringify(value);
     const file = path.join(DATA_DIR, name);
-    fs.writeFileSync(file + '.tmp', JSON.stringify(value));
+    fs.writeFileSync(file + '.tmp', json);
     fs.renameSync(file + '.tmp', file);
+    writeRemote(name, json);
     delete pendingSaves[name];
   }
+  await Promise.all(Object.values(remoteChains));
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-  process.on(sig, () => { flushSaves(); process.exit(0); });
+  process.on(sig, () => { flushSaves().finally(() => process.exit(0)); });
 }
 
-let messages = loadJson('messages.json', []);
-let users = loadJson('users.json', []);
-let phones = loadJson('phones.json', []);
-const sessions = new Map(Object.entries(loadJson('sessions.json', {})).filter(([, s]) => s.userId));
+let messages = [];
+let users = [];
+let phones = [];
+let sessions = new Map();
+
+async function loadState() {
+  messages = await loadJson('messages.json', []);
+  users = await loadJson('users.json', []);
+  phones = await loadJson('phones.json', []);
+  sessions = new Map(Object.entries(await loadJson('sessions.json', {})).filter(([, x]) => x.userId));
+}
 const saveMessages = () => saveJson('messages.json', messages);
 const saveUsers = () => saveJson('users.json', users);
 const savePhones = () => saveJson('phones.json', phones);
@@ -112,7 +160,8 @@ function createUser({ username, name, password, role }) {
 }
 
 // First start: create the admin account from .env (or a random password printed to the console).
-if (!users.length) {
+function ensureAdmin() {
+  if (users.length) return;
   const password = process.env.ADMIN_PASSWORD || crypto.randomBytes(6).toString('base64url');
   createUser({ username: process.env.ADMIN_USERNAME || 'admin', name: 'Admin', password, role: 'admin' });
   console.log(`Created admin account "${users[0].username}"` +
@@ -440,8 +489,9 @@ async function handleLogin(req, res) {
   const { username, password } = await readJson(req, 4096);
   const name = String(username || '').trim().toLowerCase();
   const ip = clientIp(req);
-  const keys = [`login:${ip}`, `login:${ip}:${name}`];
-  if (failureCount(keys[0]) >= 50 || failureCount(keys[1]) >= 10) {
+  // The last key stops brute force from many (or forged) IPs: 30 failures locks that account for 15 minutes.
+  const keys = [`login:${ip}`, `login:${ip}:${name}`, `login:any:${name}`];
+  if (failureCount(keys[0]) >= 50 || failureCount(keys[1]) >= 10 || failureCount(keys[2]) >= 30) {
     return send(res, 429, { error: 'Too many wrong attempts. Try again in 15 minutes.' });
   }
   const user = users.find(u => u.username === name);
@@ -552,6 +602,7 @@ async function handleAdmin(req, res, p, me) {
 async function handleApi(req, res, url) {
   const p = url.pathname;
 
+  if (p === '/api/health') return send(res, 200, { ok: true });
   if (p.startsWith('/api/device/')) return handleDevice(req, res, p);
   if (p === '/api/sms' && req.method === 'POST') return handleWebhook(req, res, url);
   if (p === '/api/login' && req.method === 'POST') return handleLogin(req, res);
@@ -689,6 +740,11 @@ function serveStatic(req, res, url) {
   const file = path.join(PUBLIC_DIR, path.normalize(rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'forbidden');
   fs.readFile(file, (err, data) => {
+    // The APK isn't in the repo: when it isn't on disk, send phones to the latest GitHub build.
+    if (err && rel === '/otp-inbox.apk') {
+      res.writeHead(302, { Location: process.env.APK_URL || 'https://github.com/heythedev/omgggg/releases/latest/download/otp-inbox.apk' });
+      return res.end();
+    }
     if (err) return send(res, 404, 'not found');
     res.writeHead(200, {
       'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
@@ -720,7 +776,14 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  prune();
-  console.log(`OTP Inbox running on http://localhost:${PORT}`);
+(async () => {
+  await loadState();
+  ensureAdmin();
+  server.listen(PORT, () => {
+    prune();
+    console.log(`OTP Inbox running on http://localhost:${PORT} (data: ${useRedis ? 'Upstash' : DATA_DIR})`);
+  });
+})().catch(err => {
+  console.error('Could not start:', err.message);
+  process.exit(1);
 });

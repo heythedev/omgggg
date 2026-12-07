@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
+const http = require('node:http');
 
 const ADMIN_PASSWORD = 'admin-pass-123';
 const WEBHOOK_KEY = 'test-webhook-key-0123456789';
@@ -527,5 +528,59 @@ describe('login limit', () => {
   test('wrong pairing codes are limited too', async () => {
     for (let i = 0; i < 10; i++) assert.equal((await req('/api/device/pair', { body: { code: 'AAAA-AAAA' } })).status, 401);
     assert.equal((await req('/api/device/pair', { body: { code: 'AAAA-AAAA' } })).status, 429);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+
+describe('cloud hosting without a disk (Render free plan + Upstash)', () => {
+  let upstash, store, url;
+  before(async () => {
+    store = new Map();
+    upstash = http.createServer((req, res) => {
+      if (req.headers.authorization !== 'Bearer test-token') { res.writeHead(401); return res.end('{}'); }
+      const [, cmd, key] = req.url.split('/');
+      let body = '';
+      req.on('data', c => { body += c; });
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (cmd === 'get') return res.end(JSON.stringify({ result: store.get(decodeURIComponent(key)) ?? null }));
+        if (cmd === 'set') { store.set(decodeURIComponent(key), body); return res.end('{"result":"OK"}'); }
+        res.end('{"result":null}');
+      });
+    }).listen(0);
+    await new Promise(r => upstash.once('listening', r));
+    url = `http://127.0.0.1:${upstash.address().port}`;
+  });
+  after(() => upstash.close());
+
+  test('accounts and phone pairings survive a restart with an empty disk', async () => {
+    const env = { UPSTASH_REDIS_REST_URL: url, UPSTASH_REDIS_REST_TOKEN: 'test-token' };
+    let s = await startServer(env);
+    let { req, login } = client(s.base);
+    const admin = await login('admin', ADMIN_PASSWORD);
+    await req('/api/admin/users', { cookie: admin, body: { name: 'Asha', username: 'asha', password: 'asha123' } });
+    const code = (await req('/api/admin/phones', { cookie: admin, body: { name: 'Cloud phone' } })).data.pairCode;
+    const token = (await req('/api/device/pair', { body: { code } })).data.token;
+    await sleep(600); // let the batched saves reach Upstash
+    assert.ok(store.has('otpinbox:users.json') && store.has('otpinbox:phones.json'), 'data was written to Upstash');
+    await s.stop(); // also deletes the data folder, like a Render restart
+
+    s = await startServer(env);
+    ({ req, login } = client(s.base));
+    assert.ok(await login('asha', 'asha123'), 'member can still sign in');
+    assert.equal((await req('/api/device/heartbeat', { bearer: token, body: {} })).status, 200, 'phone is still paired');
+    const phones = (await req('/api/phones', { cookie: await login('admin', ADMIN_PASSWORD) })).data;
+    assert.ok(phones.some(p => p.name === 'Cloud phone'));
+    assert.match(s.output(), /data: Upstash/);
+    await s.stop();
+  });
+
+  test('health check and app download work without signing in', async () => {
+    const s = await startServer();
+    assert.deepEqual(await (await fetch(s.base + '/api/health')).json(), { ok: true });
+    const apk = await fetch(s.base + '/otp-inbox.apk', { redirect: 'manual' });
+    assert.ok(apk.status === 200 || (apk.status === 302 && apk.headers.get('location').includes('/releases/latest/download/otp-inbox.apk')));
+    await s.stop();
   });
 });
