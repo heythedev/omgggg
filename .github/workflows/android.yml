@@ -81,7 +81,7 @@ jobs:
             const notes = section.replace(/\n\s+/g, " ").slice(0, 400);
             require("fs").writeFileSync("version.json", JSON.stringify({
               versionCode: Number(process.argv[1]),
-              versionName: "2.0." + process.argv[1],
+              versionName: "2.1." + process.argv[1],
               url: `https://github.com/${process.argv[2]}/releases/download/android-build-${process.argv[1]}/otp-inbox.apk`,
               notes,
             }));' "${{ github.run_number }}" "$REPO"
@@ -98,7 +98,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-build-${{ github.run_number }}
-          name: OTP Inbox 2.0.${{ github.run_number }}
+          name: OTP Inbox 2.1.${{ github.run_number }}
           body: Install on Android phones. Company phones also use this app to forward SMS and WhatsApp codes. Existing installs update from inside the app.
           files: |
             otp-inbox.apk

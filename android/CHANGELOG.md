@@ -1,6 +1,9 @@
 # OTP Inbox for Android
 
 ## 2.1
+- Pairing turns the phone into a company phone: it opens to its status screen, never a login.
+- Xiaomi: the battery step opens Battery saver ("No restrictions") and is checked by eye, since Xiaomi hides it from apps.
+- WhatsApp's own notices (like "Checking for new messages") are no longer forwarded.
 - First screen asks how the phone is used. Company phones need no login: just a pairing code.
 - Company phones open to a status screen showing when the last SMS and WhatsApp code were forwarded.
 - The server address is filled in for you.

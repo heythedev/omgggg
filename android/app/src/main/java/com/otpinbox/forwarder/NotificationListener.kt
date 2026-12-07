@@ -53,6 +53,8 @@ class NotificationListener : NotificationListenerService() {
 
         text = text.trim()
         if (text.isEmpty() || SUMMARY.matches(text)) return
+        // WhatsApp's own notices ("Checking for new messages", "WhatsApp Web is active", backups) aren't messages.
+        if (source != "sms" && from.trim().lowercase() in setOf("whatsapp", "whatsapp business")) return
         if (source != "sms" && !Prefs.forwardAllWhatsApp(this) && !Otp.looksLikeOtp(text)) return
 
         // Apps re-post the same notification when it updates; send each message once.

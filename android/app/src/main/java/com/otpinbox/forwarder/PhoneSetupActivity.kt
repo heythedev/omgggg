@@ -93,6 +93,8 @@ class PhoneSetupActivity : Activity() {
                     val res = Api.pair(s, c)
                     val name = res.optJSONObject("phone")?.optString("name") ?: ""
                     Prefs.savePairing(this, Api.baseUrl(s), res.getString("token"), name)
+                    // A paired phone is a company phone: it opens to this status screen, not a login.
+                    Prefs.setWantsInbox(this, false)
                     runOnUiThread { render() }
                 } catch (e: Exception) {
                     runOnUiThread {
@@ -119,12 +121,19 @@ class PhoneSetupActivity : Activity() {
         step(notif, "Read SMS and WhatsApp codes", "Allow notification access for “OTP Inbox”. Keep notifications on for the Messages app.", "Open settings") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-        step(battery, "Run in the background", "Stops Android from pausing the app to save battery.", "Allow") {
-            askBatteryExemption()
+        if (Status.isXiaomi() && !battery) {
+            // Xiaomi's own battery saver overrides Android's setting and isn't visible to apps,
+            // so this can only be checked by eye ("•"), never shown as ✓.
+            step(null, "Battery saver: No restrictions", "Xiaomi doesn't let apps check this. Tap Open, then Battery saver → “No restrictions”.", "Open") {
+                openXiaomiBatterySettings()
+            }
+        } else {
+            step(battery, "Run in the background", "Stops Android from pausing the app to save battery.", "Allow") {
+                askBatteryExemption()
+            }
         }
         if (Status.isXiaomi()) {
-            // Xiaomi doesn't report this setting to apps, so it can't show ✓ — it just has to be on.
-            step(false, "Xiaomi: turn on Autostart", "Xiaomi, Redmi and POCO stop apps in the background unless Autostart is on.", "Open") {
+            step(null, "Xiaomi: turn on Autostart", "Xiaomi, Redmi and POCO stop apps in the background unless Autostart is on.", "Open") {
                 openAutostartSettings()
             }
         }
@@ -184,6 +193,18 @@ class PhoneSetupActivity : Activity() {
     }
 
     @SuppressLint("BatteryLife")
+    /** Xiaomi's per-app battery saver page; falls back to the app's info page. */
+    private fun openXiaomiBatterySettings() {
+        val miui = Intent("miui.intent.action.HIDDEN_APPS_CONFIG_ACTIVITY")
+            .putExtra("package_name", packageName)
+            .putExtra("package_label", "OTP Inbox")
+        try {
+            startActivity(miui)
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+
     private fun askBatteryExemption() {
         try {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
@@ -247,21 +268,29 @@ class PhoneSetupActivity : Activity() {
 
     private fun spacer() = root.addView(View(this), LinearLayout.LayoutParams(-1, dp(12)))
 
-    /** One checklist row: ✓/✗, title, explanation, and a button when it isn't done yet. */
-    private fun step(done: Boolean, label: String, help: String, action: String, onClick: () -> Unit) {
+    /**
+     * One checklist row: ✓ done, ✗ not done, or • (done = null) when Android can't tell us, so the person
+     * checks it themselves. Shows a button unless it's done.
+     */
+    private fun step(done: Boolean?, label: String, help: String, action: String, onClick: () -> Unit) {
+        val (icon, iconColor, bg) = when (done) {
+            true -> Triple("✓", "#15803D", "#DCFCE7")
+            false -> Triple("✗", "#DC2626", "#F3F4F6")
+            null -> Triple("•", "#B45309", "#FFF6E5")
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
-                setColor(Color.parseColor(if (done) "#DCFCE7" else "#F3F4F6"))
+                setColor(Color.parseColor(bg))
             }
         }
         row.addView(TextView(this).apply {
-            text = if (done) "✓" else "✗"
+            text = icon
             textSize = 20f
-            setTextColor(Color.parseColor(if (done) "#15803D" else "#DC2626"))
+            setTextColor(Color.parseColor(iconColor))
             setPadding(0, 0, dp(12), 0)
         })
         row.addView(LinearLayout(this).apply {
@@ -269,7 +298,7 @@ class PhoneSetupActivity : Activity() {
             addView(TextView(context).apply { text = label; textSize = 16f; setTypeface(typeface, Typeface.BOLD) })
             addView(TextView(context).apply { text = help; textSize = 13f; setTextColor(Color.DKGRAY) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        if (!done) row.addView(Button(this).apply {
+        if (done != true) row.addView(Button(this).apply {
             text = action
             isAllCaps = false
             setOnClickListener { onClick() }
