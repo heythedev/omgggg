@@ -34,7 +34,7 @@ The phones must reach the server over the internet over HTTPS. `start.bat` runs 
 ### Free hosting on Render (no PC needed)
 1. **Upstash** (free storage, because Render's free plan has no permanent disk): sign up at upstash.com, then *Create Database* → Redis, region **Singapore**. On the database page, copy **UPSTASH_REDIS_REST_URL** and **UPSTASH_REDIS_REST_TOKEN** (REST API section).
 2. **Render**: sign up at render.com with GitHub → **New → Blueprint** → choose this repository. Fill in `ADMIN_PASSWORD` and the two Upstash values, then **Apply**.
-3. Your permanent address is `https://otp-inbox-xxxx.onrender.com`. The free plan sleeps after 15 minutes without visits; the included `keep-awake` GitHub workflow visits it every 10 minutes, and phones queue messages if it's waking up.
+3. Your permanent address is `https://otp-inbox-xxxx.onrender.com` (this one: https://otp-inbox-b194.onrender.com). The free plan sleeps after 15 minutes without visits; the included `keep-awake` GitHub workflow visits it every 10 minutes, and phones queue messages if it's waking up.
 
 ## 2. Add team members
 Go to **⚙ Manage → Team members → Add**. Give each person their username and password.
