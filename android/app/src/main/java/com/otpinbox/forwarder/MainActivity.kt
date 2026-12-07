@@ -70,12 +70,8 @@ class MainActivity : Activity() {
         updateDialogShown = true
         AlertDialog.Builder(this)
             .setTitle("Update available")
-            .setMessage("OTP Inbox ${release.name} is ready (you have ${Updater.installedName(this)}).
-
-" +
-                (if (release.notes.isNotBlank()) release.notes + "
-
-" else "") +
+            .setMessage("OTP Inbox ${release.name} is ready (you have ${Updater.installedName(this)}).\n\n" +
+                (if (release.notes.isNotBlank()) release.notes + "\n\n" else "") +
                 "You stay signed in, and company phones stay connected.")
             .setPositiveButton("Update now") { _, _ -> startUpdate(release) }
             .setNegativeButton("Later") { _, _ -> updateDialogShown = false }
@@ -114,9 +110,7 @@ class MainActivity : Activity() {
                     dialog.dismiss()
                     updateDialogShown = false
                     AlertDialog.Builder(this).setTitle("Update failed")
-                        .setMessage("Couldn't download the update. Check the internet connection and try again.
-
-${e.message ?: ""}")
+                        .setMessage("Couldn't download the update. Check the internet connection and try again.\n\n${e.message ?: ""}")
                         .setPositiveButton("OK", null).show()
                 }
             }
