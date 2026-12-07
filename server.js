@@ -236,8 +236,8 @@ function addMessage(phone, raw) {
   const source = SOURCES[raw.source] ? raw.source : 'sms';
   const from = String(raw.from || '').trim().slice(0, 80) || 'Unknown';
   // Android can post the same notification more than once; drop repeats within 2 minutes.
-  const dup = messages.find(m => m.phoneId === phone.id && m.source === source && m.from === from &&
-    m.text === text && Date.now() - m.receivedAt < 120e3);
+  const dup = messages.find(m => m.phoneId === phone.id && m.source === source && m.text === text &&
+    (source === 'sms' || m.from === from) && Date.now() - m.receivedAt < 120e3);
   if (dup) return null;
 
   const msg = {
@@ -353,10 +353,21 @@ function parseCookies(req) {
   return out;
 }
 
-function getUser(req) {
-  const s = sessions.get(parseCookies(req).sid);
+const sessionCookie = token => `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_DAYS * 86400}` +
+  (SECURE_COOKIE ? '; Secure' : '');
+
+// Sessions slide: anyone who uses the app at least once a month is never signed out.
+function getUser(req, res) {
+  const token = parseCookies(req).sid;
+  const s = sessions.get(token);
   if (!s || s.expires < Date.now()) return null;
-  return users.find(u => u.id === s.userId) || null;
+  const user = users.find(u => u.id === s.userId) || null;
+  if (user && res && s.expires - Date.now() < (SESSION_DAYS - 1) * 86400e3) {
+    s.expires = Date.now() + SESSION_DAYS * 86400e3;
+    saveSessions();
+    res.setHeader('Set-Cookie', sessionCookie(token));
+  }
+  return user;
 }
 
 // Forwarded-for headers are only believed when the connection comes from this machine, i.e. through a
@@ -505,9 +516,7 @@ async function handleLogin(req, res) {
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, { userId: user.id, expires: Date.now() + SESSION_DAYS * 86400e3 });
   saveSessions();
-  const cookie = `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_DAYS * 86400}` +
-    (SECURE_COOKIE ? '; Secure' : '');
-  send(res, 200, publicUser(user), { 'Set-Cookie': cookie });
+  send(res, 200, publicUser(user), { 'Set-Cookie': sessionCookie(token) });
 }
 
 const USERNAME_RE = /^[a-z0-9._-]{2,32}$/;
@@ -608,7 +617,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/login' && req.method === 'POST') return handleLogin(req, res);
 
   // Browser-only endpoints below: require a session and block cross-site form posts.
-  const me = getUser(req);
+  const me = getUser(req, res);
   if (!me) return send(res, 401, { error: 'login required' });
   if (req.method === 'POST' && !(req.headers['content-type'] || '').includes('application/json')) {
     return send(res, 415, { error: 'json required' });

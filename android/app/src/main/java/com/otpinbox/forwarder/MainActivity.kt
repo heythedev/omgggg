@@ -2,6 +2,10 @@ package com.otpinbox.forwarder
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.os.Build
+import android.provider.Settings
+import android.widget.ProgressBar
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -45,6 +49,78 @@ class MainActivity : Activity() {
         super.onResume()
         // Keep the company-phone heartbeat going whenever the app is opened.
         if (Prefs.isPaired(this)) SyncJob.schedulePeriodic(this)
+        checkForUpdate()
+    }
+
+    // ---------- updates ----------
+
+    private var lastUpdateCheck = 0L
+    private var updateDialogShown = false
+
+    private fun checkForUpdate() {
+        if (updateDialogShown || System.currentTimeMillis() - lastUpdateCheck < 30 * 60 * 1000L) return
+        lastUpdateCheck = System.currentTimeMillis()
+        Thread {
+            val release = Updater.newerRelease(this) ?: return@Thread
+            runOnUiThread { if (!isFinishing) offerUpdate(release) }
+        }.start()
+    }
+
+    private fun offerUpdate(release: Updater.Release) {
+        updateDialogShown = true
+        AlertDialog.Builder(this)
+            .setTitle("Update available")
+            .setMessage("OTP Inbox ${release.name} is ready (you have ${Updater.installedName(this)}).
+
+" +
+                (if (release.notes.isNotBlank()) release.notes + "
+
+" else "") +
+                "You stay signed in, and company phones stay connected.")
+            .setPositiveButton("Update now") { _, _ -> startUpdate(release) }
+            .setNegativeButton("Later") { _, _ -> updateDialogShown = false }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun startUpdate(release: Updater.Release) {
+        // Android asks once whether OTP Inbox may install updates.
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(this)
+                .setTitle("Allow updates")
+                .setMessage("On the next screen, turn on “Allow from this source”, then come back and tap Update now again.")
+                .setPositiveButton("Open settings") { _, _ ->
+                    updateDialogShown = false
+                    lastUpdateCheck = 0
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                }
+                .setNegativeButton("Cancel") { _, _ -> updateDialogShown = false }
+                .show()
+            return
+        }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val dp = resources.displayMetrics.density
+        val box = LinearLayout(this).apply {
+            setPadding((24 * dp).toInt(), (16 * dp).toInt(), (24 * dp).toInt(), 0)
+            addView(bar, LinearLayout.LayoutParams(-1, -2))
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Downloading update…").setView(box).setCancelable(false).show()
+        Thread {
+            try {
+                Updater.downloadAndInstall(this, release) { pct -> runOnUiThread { bar.progress = pct } }
+                runOnUiThread { dialog.dismiss() }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    dialog.dismiss()
+                    updateDialogShown = false
+                    AlertDialog.Builder(this).setTitle("Update failed")
+                        .setMessage("Couldn't download the update. Check the internet connection and try again.
+
+${e.message ?: ""}")
+                        .setPositiveButton("OK", null).show()
+                }
+            }
+        }.start()
     }
 
     // ---------- first start: which server? ----------
@@ -163,6 +239,22 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun reload() = runOnUiThread { showInbox() }
+
+        @JavascriptInterface
+        fun appVersion(): String = Updater.installedName(this@MainActivity)
+
+        @JavascriptInterface
+        fun checkForUpdate() = runOnUiThread {
+            lastUpdateCheck = 0
+            updateDialogShown = false
+            Thread {
+                val release = Updater.newerRelease(this@MainActivity)
+                runOnUiThread {
+                    if (release != null) offerUpdate(release)
+                    else android.widget.Toast.makeText(this@MainActivity, "You have the latest version (${Updater.installedName(this@MainActivity)})", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }.start()
+        }
 
         @JavascriptInterface
         fun phoneName(): String = if (Prefs.isPaired(this@MainActivity)) Prefs.phoneName(this@MainActivity) else ""

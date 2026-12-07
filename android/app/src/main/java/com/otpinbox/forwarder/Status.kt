@@ -1,8 +1,6 @@
 package com.otpinbox.forwarder
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -11,8 +9,8 @@ import org.json.JSONObject
 
 /** What the admin sees about this phone: battery and whether the needed permissions are on. */
 object Status {
-    fun smsAllowed(c: Context) =
-        c.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+    fun isXiaomi() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
+        Build.BRAND.lowercase() in setOf("xiaomi", "redmi", "poco")
 
     fun notificationAccess(c: Context): Boolean {
         val enabled = Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners") ?: return false
@@ -30,7 +28,7 @@ object Status {
         val version = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
         return JSONObject()
             .put("battery", battery)
-            .put("sms", smsAllowed(c))
+            .put("sms", notificationAccess(c))
             .put("notifications", notificationAccess(c))
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("appVersion", version)

@@ -3,7 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- Lets the app install its own updates (Android still asks the user to confirm each one). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -29,21 +30,15 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
-        <!-- Every incoming SMS. Android wakes the app for this even if it isn't running. -->
         <receiver
-            android:name=".SmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter android:priority="999">
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
+            android:name=".InstallResultReceiver"
+            android:exported="false" />
 
-        <!-- WhatsApp codes arrive as notifications, so we need notification access to see them. -->
+        <!-- SMS and WhatsApp messages are read from their notifications ("notification access"). -->
         <service
             android:name=".NotificationListener"
             android:exported="true"
-            android:label="OTP Inbox (forward WhatsApp codes)"
+            android:label="OTP Inbox (forward SMS and WhatsApp codes)"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

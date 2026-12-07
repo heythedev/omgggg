@@ -6,3 +6,7 @@ android/**/build/
 android/local.properties
 *.apk
 test/qa-output/
+android-signing/
+*.p12
+*.jks
+*.keystore

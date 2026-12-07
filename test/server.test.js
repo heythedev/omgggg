@@ -23,8 +23,8 @@ function freePort() {
   });
 }
 
-async function startServer(env = {}, seed = {}) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'otp-inbox-test-'));
+async function startServer(env = {}, seed = {}, existingDir = null) {
+  const dataDir = existingDir || fs.mkdtempSync(path.join(os.tmpdir(), 'otp-inbox-test-'));
   for (const [file, content] of Object.entries(seed)) fs.writeFileSync(path.join(dataDir, file), JSON.stringify(content));
   const port = await freePort();
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
@@ -51,10 +51,10 @@ async function startServer(env = {}, seed = {}) {
     base,
     dataDir,
     output: () => output,
-    async stop() {
+    async stop({ keepData = false } = {}) {
       proc.kill();
       await new Promise(r => proc.once('exit', r));
-      fs.rmSync(dataDir, { recursive: true, force: true });
+      if (!keepData) fs.rmSync(dataDir, { recursive: true, force: true });
     },
   };
 }
@@ -83,6 +83,15 @@ function client(base) {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Saves are batched and written asynchronously; wait until a data file satisfies a condition.
+async function waitForFile(file, ok = () => true, ms = 5000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { const data = JSON.parse(fs.readFileSync(file, 'utf8')); if (ok(data)) return data; } catch {}
+    await sleep(50);
+  }
+  throw new Error(`${path.basename(file)} was not saved as expected`);
+}
 
 // ---------------------------------------------------------------------------------------------
 
@@ -97,8 +106,7 @@ describe('accounts and sign-in', () => {
 
   test('first start creates the admin account from .env, password stored hashed', async () => {
     assert.ok(admin, 'admin can sign in');
-    await sleep(400); // saves are batched
-    const users = JSON.parse(fs.readFileSync(path.join(s.dataDir, 'users.json'), 'utf8'));
+    const users = await waitForFile(path.join(s.dataDir, 'users.json'));
     assert.equal(users.length, 1);
     assert.equal(users[0].role, 'admin');
     assert.ok(!JSON.stringify(users).includes(ADMIN_PASSWORD), 'plain password must not be stored');
@@ -582,5 +590,32 @@ describe('cloud hosting without a disk (Render free plan + Upstash)', () => {
     const apk = await fetch(s.base + '/otp-inbox.apk', { redirect: 'manual' });
     assert.ok(apk.status === 200 || (apk.status === 302 && apk.headers.get('location').includes('/releases/latest/download/otp-inbox.apk')));
     await s.stop();
+  });
+});
+
+describe('staying signed in', () => {
+  test('using the app renews an old session, so active people are never signed out', async () => {
+    let s1 = await startServer();
+    const { login } = client(s1.base);
+    const cookie = await login('admin', ADMIN_PASSWORD);
+    const token = cookie.split('=')[1];
+    const file = path.join(s1.dataDir, 'sessions.json');
+    await waitForFile(file, data => token in data);
+    const fresh = await client(s1.base).req('/api/me', { cookie });
+    assert.equal(fresh.headers.get('set-cookie'), null, 'a fresh session is not re-issued on every request');
+
+    // Make the session 20 days old, then restart on the same data.
+    const sessions = JSON.parse(fs.readFileSync(file, 'utf8'));
+    sessions[token].expires = Date.now() + 10 * 86400e3;
+    const dir = s1.dataDir;
+    await s1.stop({ keepData: true });
+    fs.writeFileSync(file, JSON.stringify(sessions));
+
+    const s2 = await startServer({}, {}, dir);
+    const r = await client(s2.base).req('/api/me', { cookie });
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('set-cookie') || '', /Max-Age=2592000/, 'cookie is renewed for another 30 days');
+    await waitForFile(file, data => data[token]?.expires > Date.now() + 29 * 86400e3);
+    await s2.stop();
   });
 });

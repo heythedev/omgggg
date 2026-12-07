@@ -263,7 +263,8 @@ async function showMain() {
   $('.sidebar-foot').hidden = me.role !== 'admin';
   // In the Android app the app is already installed; it offers company-phone setup instead.
   $('#get-android').hidden = Boolean(android) || navigator.userAgent.includes('; wv)');
-  $('#phone-setup').hidden = $('#change-server').hidden = !android;
+  $('#phone-setup').hidden = $('#change-server').hidden = $('#app-update').hidden = !android;
+  if (android?.appVersion) $('#app-update-label').textContent = `Check for updates (v${android.appVersion()})`;
   const thisPhone = android?.phoneName?.() || '';
   $('#phone-setup-label').textContent = thisPhone ? `This phone: ${thisPhone}` : 'Company phone setup';
   $('#notify').hidden = !('Notification' in window) || Notification.permission !== 'default';
@@ -321,6 +322,11 @@ $('#logout').addEventListener('click', async () => {
 $('#phone-setup').addEventListener('click', () => {
   $('#account-menu').hidden = true;
   android?.openPhoneSetup();
+});
+
+$('#app-update').addEventListener('click', () => {
+  $('#account-menu').hidden = true;
+  android?.checkForUpdate?.();
 });
 
 $('#change-server').addEventListener('click', () => {

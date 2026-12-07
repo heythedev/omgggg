@@ -2,13 +2,18 @@ package com.otpinbox.forwarder
 
 import android.app.Notification
 import android.os.Bundle
+import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import org.json.JSONObject
 
 /**
- * Reads WhatsApp / WhatsApp Business notifications. By default only messages that look like a
- * code are forwarded, so personal chats on the phone stay private.
+ * Reads new SMS and WhatsApp messages from their notifications. This needs only "notification access",
+ * no SMS permission, so it works on phones that block SMS for third-party apps (Xiaomi, Redmi, POCO) and
+ * doesn't trip Play Protect's "reads your SMS" warning.
+ *
+ * Every SMS is forwarded (company phones). WhatsApp: by default only messages that look like a code, so
+ * personal chats on the phone stay private.
  */
 class NotificationListener : NotificationListenerService() {
     private val recent = ArrayDeque<String>()
@@ -17,12 +22,15 @@ class NotificationListener : NotificationListenerService() {
         SyncJob.schedulePeriodic(this)
     }
 
+    private fun sourceOf(pkg: String): String? = when {
+        pkg == "com.whatsapp" -> "whatsapp"
+        pkg == "com.whatsapp.w4b" -> "whatsapp_business"
+        pkg == Telephony.Sms.getDefaultSmsPackage(this) || pkg in SMS_APPS -> "sms"
+        else -> null
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val source = when (sbn.packageName) {
-            "com.whatsapp" -> "whatsapp"
-            "com.whatsapp.w4b" -> "whatsapp_business"
-            else -> return
-        }
+        val source = sourceOf(sbn.packageName) ?: return
         if (!Prefs.isPaired(this)) return
         val n = sbn.notification
         if (n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) != 0) return
@@ -32,7 +40,7 @@ class NotificationListener : NotificationListenerService() {
         var text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: ""
 
-        // Chat notifications carry the individual messages; the newest one is last.
+        // Chat-style notifications carry the individual messages; the newest one is last.
         @Suppress("DEPRECATION")
         val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
         val last = messages?.lastOrNull() as? Bundle
@@ -44,18 +52,31 @@ class NotificationListener : NotificationListenerService() {
         }
 
         text = text.trim()
-        if (text.isEmpty() || Regex("^\\d+ new messages?$", RegexOption.IGNORE_CASE).matches(text)) return
-        if (!Prefs.forwardAllWhatsApp(this) && !Otp.looksLikeOtp(text)) return
+        if (text.isEmpty() || SUMMARY.matches(text)) return
+        if (source != "sms" && !Prefs.forwardAllWhatsApp(this) && !Otp.looksLikeOtp(text)) return
 
-        // WhatsApp re-posts the same notification when it updates; send each message once.
+        // Apps re-post the same notification when it updates; send each message once.
         val key = "$source|$from|$text"
         if (key in recent) return
         recent.addLast(key)
-        if (recent.size > 30) recent.removeFirst()
+        if (recent.size > 50) recent.removeFirst()
 
         Outbox.enqueueAndSend(this, JSONObject()
             .put("source", source)
             .put("from", from)
             .put("text", text))
+    }
+
+    companion object {
+        // Common SMS apps, in case the phone's default SMS app can't be detected.
+        private val SMS_APPS = setOf(
+            "com.google.android.apps.messaging", // Google Messages
+            "com.android.mms",                   // Xiaomi / MIUI / HyperOS, many others
+            "com.samsung.android.messaging",     // Samsung
+            "com.android.messaging",             // AOSP
+            "com.oneplus.mms", "com.coloros.mms", "com.oplus.mms", // OnePlus, Oppo, Realme
+            "com.vivo.mms", "com.asus.message", "com.motorola.messaging",
+        )
+        private val SUMMARY = Regex("^\\d+\\s+(new\\s+)?(messages?|conversations?|chats?).*$", RegexOption.IGNORE_CASE)
     }
 }

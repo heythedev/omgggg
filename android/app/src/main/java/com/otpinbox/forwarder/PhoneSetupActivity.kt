@@ -1,6 +1,5 @@
 package com.otpinbox.forwarder
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -93,10 +92,7 @@ class PhoneSetupActivity : Activity() {
                     val res = Api.pair(s, c)
                     val name = res.optJSONObject("phone")?.optString("name") ?: ""
                     Prefs.savePairing(this, Api.baseUrl(s), res.getString("token"), name)
-                    runOnUiThread {
-                        render()
-                        askSmsPermission()
-                    }
+                    runOnUiThread { render() }
                 } catch (e: Exception) {
                     runOnUiThread {
                         btn.isEnabled = true
@@ -114,19 +110,23 @@ class PhoneSetupActivity : Activity() {
         text(Prefs.server(this)).apply { setTextColor(Color.GRAY) }
         text("Turn on everything below. Then leave this phone on, charging and connected to the internet.")
 
-        val sms = Status.smsAllowed(this)
         val notif = Status.notificationAccess(this)
         val battery = Status.batteryUnrestricted(this)
 
-        step(sms, "Read incoming SMS", "Needed to forward SMS codes.", "Allow") { askSmsPermission() }
-        step(notif, "WhatsApp codes", "Allow notification access for “OTP Inbox”.", "Open settings") {
+        step(notif, "Read SMS and WhatsApp codes", "Allow notification access for “OTP Inbox”. Keep notifications on for the Messages app.", "Open settings") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         step(battery, "Run in the background", "Stops Android from pausing the app to save battery.", "Allow") {
             askBatteryExemption()
         }
+        if (Status.isXiaomi()) {
+            // Xiaomi doesn't report this setting to apps, so it can't show ✓ — it just has to be on.
+            step(false, "Xiaomi: turn on Autostart", "Xiaomi, Redmi and POCO stop apps in the background unless Autostart is on.", "Open") {
+                openAutostartSettings()
+            }
+        }
 
-        if (!sms || !notif) {
+        if (!notif) {
             note("If Android says “Restricted setting”: tap below, then ⋮ (top right) → “Allow restricted settings”, and try again.")
             button("Open app info", primary = false) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -156,6 +156,7 @@ class PhoneSetupActivity : Activity() {
                 runOnUiThread { result.text = if (left == 0) "✓ Sent. Check OTP Inbox on a computer." else "Not sent yet. Check the internet connection." }
             }
         }
+        text("App version ${Updater.installedName(this)}").apply { setTextColor(Color.GRAY); textSize = 13f }
         button("Disconnect this phone", primary = false) {
             Prefs.unpair(this)
             render()
@@ -164,8 +165,13 @@ class PhoneSetupActivity : Activity() {
 
     // ---------- permissions ----------
 
-    private fun askSmsPermission() {
-        if (!Status.smsAllowed(this)) requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), 1)
+    private fun openAutostartSettings() {
+        val miui = Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+        try {
+            startActivity(miui)
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
     }
 
     @SuppressLint("BatteryLife")
