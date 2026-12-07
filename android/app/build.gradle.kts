@@ -10,7 +10,8 @@ val buildNumber = (project.findProperty("versionCode") as String?)?.toIntOrNull(
 // The permanent release key comes from the environment (GitHub secrets in CI, see android-signing/README.txt).
 // Every update must be signed with the same key, or Android refuses to install it over the old app.
 val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
-val keystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+// Trimmed: a password pasted into GitHub secrets often carries a trailing line break.
+val keystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim()?.ifEmpty { null }
 
 android {
     namespace = "com.otpinbox.forwarder"
