@@ -1,9 +1,11 @@
 package com.otpinbox.forwarder
 
+import android.app.AppOpsManager
 import android.content.Context
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import org.json.JSONObject
 
@@ -22,6 +24,23 @@ object Status {
         return pm.isIgnoringBatteryOptimizations(c.packageName)
     }
 
+    /**
+     * Android 15+ hides codes in notifications ("Sensitive notification content hidden") from apps
+     * that aren't trusted. Allowed once from a computer with adb; see FIX_COMMAND. null = can't tell.
+     */
+    fun codesVisible(c: Context): Boolean? {
+        if (Build.VERSION.SDK_INT < 35) return true
+        return try {
+            val ops = c.getSystemService(AppOpsManager::class.java)
+            ops.unsafeCheckOpNoThrow("android:receive_sensitive_notifications", Process.myUid(), c.packageName) ==
+                AppOpsManager.MODE_ALLOWED
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    const val FIX_COMMAND = "adb shell appops set com.otpinbox.forwarder RECEIVE_SENSITIVE_NOTIFICATIONS allow"
+
     fun collect(c: Context): JSONObject {
         val battery = c.getSystemService(BatteryManager::class.java)
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
@@ -33,5 +52,6 @@ object Status {
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("appVersion", version)
             .put("smsApp", android.provider.Telephony.Sms.getDefaultSmsPackage(c) ?: "")
+            .put("codesVisible", codesVisible(c) ?: JSONObject.NULL)
     }
 }

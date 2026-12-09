@@ -462,6 +462,8 @@ async function handleDevice(req, res, p) {
       notifications: Boolean(body.notifications),
       appVersion: String(body.appVersion || '').slice(0, 20),
       smsApp: String(body.smsApp || '').slice(0, 80),
+      // Android 15+: false while the OS hides codes from the app; null when the app can't tell (or is older).
+      codesVisible: typeof body.codesVisible === 'boolean' ? body.codesVisible : null,
     });
     return send(res, 200, { ok: true, phone: publicPhone(phone) });
   }

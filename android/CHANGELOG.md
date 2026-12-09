@@ -1,5 +1,9 @@
 # OTP Inbox for Android
 
+## 2.2
+- Android 15 hides codes from apps ("Sensitive notification content hidden"). The status screen now
+  shows this and the one-time fix, and the admin page warns about it.
+
 ## 2.1
 - Pairing turns the phone into a company phone: it opens to its status screen, never a login.
 - Xiaomi: the battery step opens Battery saver ("No restrictions") and is checked by eye, since Xiaomi hides it from apps.

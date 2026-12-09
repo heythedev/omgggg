@@ -121,6 +121,13 @@ class PhoneSetupActivity : Activity() {
         step(notif, "Read SMS and WhatsApp codes", "Allow notification access for “OTP Inbox”. Keep notifications on for the Messages app.", "Open settings") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
+        val codes = Status.codesVisible(this)
+        if (codes != true) {
+            step(codes, "Let the app see codes (Android 15)", "Android hides codes from apps (“Sensitive notification content hidden”) until you allow it once from a computer.", null)
+            note("One-time fix: turn on USB debugging (Settings → Developer options), plug this phone into a computer with Android platform-tools and run:\n\n${Status.FIX_COMMAND}").apply {
+                setTextIsSelectable(true)
+            }
+        }
         if (Status.isXiaomi() && !battery) {
             // Xiaomi's own battery saver overrides Android's setting and isn't visible to apps,
             // so this can only be checked by eye ("•"), never shown as ✓.
@@ -272,7 +279,7 @@ class PhoneSetupActivity : Activity() {
      * One checklist row: ✓ done, ✗ not done, or • (done = null) when Android can't tell us, so the person
      * checks it themselves. Shows a button unless it's done.
      */
-    private fun step(done: Boolean?, label: String, help: String, action: String, onClick: () -> Unit) {
+    private fun step(done: Boolean?, label: String, help: String, action: String?, onClick: () -> Unit = {}) {
         val (icon, iconColor, bg) = when (done) {
             true -> Triple("✓", "#15803D", "#DCFCE7")
             false -> Triple("✗", "#DC2626", "#F3F4F6")
@@ -298,7 +305,7 @@ class PhoneSetupActivity : Activity() {
             addView(TextView(context).apply { text = label; textSize = 16f; setTypeface(typeface, Typeface.BOLD) })
             addView(TextView(context).apply { text = help; textSize = 13f; setTextColor(Color.DKGRAY) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        if (done != true) row.addView(Button(this).apply {
+        if (done != true && action != null) row.addView(Button(this).apply {
             text = action
             isAllCaps = false
             setOnClickListener { onClick() }

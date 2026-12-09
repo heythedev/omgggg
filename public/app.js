@@ -542,6 +542,15 @@ function renderOverview() {
 // Versions before 2.0 used the SMS broadcast, which many phones (e.g. Xiaomi) block.
 const appOutdated = p => /^1./.test(p.status?.appVersion || '');
 const lastSeenText = ts => (ts ? timeAgo(ts) : 'not yet');
+// Android 15+ replaces codes with this text for apps it doesn't trust, until an admin allows it once.
+const hiddenByAndroid = m => /^sensitive notification content hidden$/i.test((m.text || '').trim());
+const FIX_COMMAND = 'adb shell appops set com.otpinbox.forwarder RECEIVE_SENSITIVE_NOTIFICATIONS allow';
+function codesHidden(p) {
+  const v = p.status?.codesVisible;
+  if (typeof v === 'boolean') return !v;
+  const lastSms = messages.find(m => m.phoneId === p.id && m.source === 'sms' && m.from !== 'OTP Inbox test');
+  return Boolean(lastSms && hiddenByAndroid(lastSms));
+}
 
 function healthChips(p) {
   const st = p.status || {};
@@ -573,6 +582,7 @@ function renderPhoneHead() {
   if (p.paired && st.notifications === false) warnings.push('Notification access is off, so WhatsApp codes won\'t arrive. Turn it on in the app on the phone.');
   if (!p.online) warnings.push(p.lastSeen ? `This phone was last seen ${timeAgo(p.lastSeen)}. Check it's switched on and has internet.` : 'This phone has never connected. Pair it from ⚙ Manage.');
   if (st.battery != null && st.battery < 15) warnings.push(`Battery is at ${st.battery}%. Please put the phone on charge.`);
+  if (p.paired && codesHidden(p)) warnings.push(`Android is hiding codes from the app on this phone ("Sensitive notification content hidden"). One-time fix: on the phone turn on USB debugging, plug it into a computer with Android platform-tools and run: ${FIX_COMMAND}`);
   if (appOutdated(p)) warnings.push(`This phone runs an old version of the app (${st.appVersion}) that can't read SMS on many phones. Uninstall it and install the latest app from ${location.host}/otp-inbox.apk, then pair again.`);
   $('#phone-head').replaceChildren(
     el('div', { class: `phone-hero ${phoneColor(p.id)}` },
@@ -648,6 +658,7 @@ function card(m, isNew) {
         : null,
       stale ? el('div', { class: 'stale-note' }, ic('clock'), 'Received over 10 minutes ago, so this code may have expired.') : null,
       el('p', { class: 'msg-text' }, m.text),
+      hiddenByAndroid(m) ? el('div', { class: 'stale-note' }, ic('alert'), `Android hid this message from the app. Open ${phoneById(m.phoneId)?.name || 'the phone'} for the one-time fix.`) : null,
       el('div', { class: 'msg-foot' },
         m.usedBy
           ? el('span', { class: 'used' }, ic('check'), `Copied by ${m.usedBy} · ${timeAgo(m.usedAt)}`)
