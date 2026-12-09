@@ -1,7 +1,9 @@
 package com.otpinbox.forwarder
 
 import android.app.AppOpsManager
+import android.app.role.RoleManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -26,10 +28,13 @@ object Status {
 
     /**
      * Android 15+ hides codes in notifications ("Sensitive notification content hidden") from apps
-     * that aren't trusted. Allowed once from a computer with adb; see FIX_COMMAND. null = can't tell.
+     * that aren't trusted. The home screen app is trusted, so a company phone can make OTP Inbox its
+     * home screen (see HomeActivity); or it's allowed once from a computer with adb (FIX_COMMAND).
+     * null = can't tell.
      */
     fun codesVisible(c: Context): Boolean? {
         if (Build.VERSION.SDK_INT < 35) return true
+        if (c.checkSelfPermission(SENSITIVE_PERMISSION) == PackageManager.PERMISSION_GRANTED) return true
         return try {
             val ops = c.getSystemService(AppOpsManager::class.java)
             ops.unsafeCheckOpNoThrow("android:receive_sensitive_notifications", Process.myUid(), c.packageName) ==
@@ -39,6 +44,10 @@ object Status {
         }
     }
 
+    fun isHomeApp(c: Context): Boolean =
+        Build.VERSION.SDK_INT >= 29 && c.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
+
+    private const val SENSITIVE_PERMISSION = "android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS"
     const val FIX_COMMAND = "adb shell appops set com.otpinbox.forwarder RECEIVE_SENSITIVE_NOTIFICATIONS allow"
 
     fun collect(c: Context): JSONObject {

@@ -1,8 +1,9 @@
 # OTP Inbox for Android
 
 ## 2.2
-- Android 15 hides codes from apps ("Sensitive notification content hidden"). The status screen now
-  shows this and the one-time fix, and the admin page warns about it.
+- Android 15 hides codes from apps ("Sensitive notification content hidden"), except the home screen app.
+  Company phones can now make OTP Inbox their home screen (one tap, no computer), which shows the
+  forwarding status and all the phone's apps.
 
 ## 2.1
 - Pairing turns the phone into a company phone: it opens to its status screen, never a login.

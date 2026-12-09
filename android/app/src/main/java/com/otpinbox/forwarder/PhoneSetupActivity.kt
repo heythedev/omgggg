@@ -2,11 +2,15 @@ package com.otpinbox.forwarder
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -123,8 +127,16 @@ class PhoneSetupActivity : Activity() {
         }
         val codes = Status.codesVisible(this)
         if (codes != true) {
-            step(codes, "Let the app see codes (Android 15)", "Android hides codes from apps (“Sensitive notification content hidden”) until you allow it once from a computer.", null)
-            note("One-time fix: turn on USB debugging (Settings → Developer options), plug this phone into a computer with Android platform-tools and run:\n\n${Status.FIX_COMMAND}").apply {
+            if (Status.isHomeApp(this)) {
+                step(null, "Let the app see codes (Android 15)", "OTP Inbox is the home screen now. Restart the phone once so Android picks this up.", null)
+            } else {
+                step(codes, "Let the app see codes (Android 15)", "Android hides codes (“Sensitive notification content hidden”) from every app except the home screen. Tap Set and choose OTP Inbox. The phone's apps stay one tap away.", "Set") {
+                    becomeHomeScreen()
+                }
+            }
+            text("Or keep the phone's own home screen and allow it once from a computer (USB debugging on):\n${Status.FIX_COMMAND}").apply {
+                textSize = 12f
+                setTextColor(Color.GRAY)
                 setTextIsSelectable(true)
             }
         }
@@ -189,6 +201,33 @@ class PhoneSetupActivity : Activity() {
     }
 
     // ---------- permissions ----------
+
+    /** Switches on the home screen (off by default, so it never shows up on employees' own phones) and asks for the role. */
+    private fun becomeHomeScreen() {
+        packageManager.setComponentEnabledSetting(ComponentName(this, HomeActivity::class.java),
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        val ask = if (Build.VERSION.SDK_INT >= 29) getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME) else null
+        try {
+            if (ask != null) startActivityForResult(ask, REQUEST_HOME) else openHomeSettings()
+        } catch (e: Exception) {
+            openHomeSettings()
+        }
+    }
+
+    // Some phones (Xiaomi among them) skip the dialog; their "Default apps → Home screen" page works instead.
+    private fun openHomeSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_HOME && resultCode != RESULT_OK && !Status.isHomeApp(this)) openHomeSettings()
+    }
 
     private fun openAutostartSettings() {
         val miui = Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
@@ -274,6 +313,10 @@ class PhoneSetupActivity : Activity() {
     }
 
     private fun spacer() = root.addView(View(this), LinearLayout.LayoutParams(-1, dp(12)))
+
+    companion object {
+        private const val REQUEST_HOME = 7
+    }
 
     /**
      * One checklist row: ✓ done, ✗ not done, or • (done = null) when Android can't tell us, so the person

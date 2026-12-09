@@ -582,7 +582,7 @@ function renderPhoneHead() {
   if (p.paired && st.notifications === false) warnings.push('Notification access is off, so WhatsApp codes won\'t arrive. Turn it on in the app on the phone.');
   if (!p.online) warnings.push(p.lastSeen ? `This phone was last seen ${timeAgo(p.lastSeen)}. Check it's switched on and has internet.` : 'This phone has never connected. Pair it from ⚙ Manage.');
   if (st.battery != null && st.battery < 15) warnings.push(`Battery is at ${st.battery}%. Please put the phone on charge.`);
-  if (p.paired && codesHidden(p)) warnings.push(`Android is hiding codes from the app on this phone ("Sensitive notification content hidden"). One-time fix: on the phone turn on USB debugging, plug it into a computer with Android platform-tools and run: ${FIX_COMMAND}`);
+  if (p.paired && codesHidden(p)) warnings.push(`Android is hiding codes from the app on this phone ("Sensitive notification content hidden"). Fix on the phone (no computer needed): open OTP Inbox, tap Set next to "Let the app see codes" and choose OTP Inbox as the home screen. Or from a computer with USB debugging on: ${FIX_COMMAND}`);
   if (appOutdated(p)) warnings.push(`This phone runs an old version of the app (${st.appVersion}) that can't read SMS on many phones. Uninstall it and install the latest app from ${location.host}/otp-inbox.apk, then pair again.`);
   $('#phone-head').replaceChildren(
     el('div', { class: `phone-hero ${phoneColor(p.id)}` },
