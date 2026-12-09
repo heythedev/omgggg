@@ -589,6 +589,9 @@ describe('cloud hosting without a disk (Render free plan + Upstash)', () => {
     assert.deepEqual(await (await fetch(s.base + '/api/health')).json(), { ok: true });
     const apk = await fetch(s.base + '/otp-inbox.apk', { redirect: 'manual' });
     assert.ok(apk.status === 200 || (apk.status === 302 && apk.headers.get('location').includes('/releases/latest/download/otp-inbox.apk')));
+    const company = await fetch(s.base + '/otp-inbox-company.apk', { redirect: 'manual' });
+    assert.equal(company.status, 302);
+    assert.ok(company.headers.get('location').endsWith('/releases/latest/download/otp-inbox-company.apk'));
     await s.stop();
   });
 });

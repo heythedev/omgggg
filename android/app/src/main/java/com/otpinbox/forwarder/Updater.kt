@@ -17,7 +17,10 @@ import java.net.URL
  * signed with the same key, the app's data — sign-in, server address, phone pairing — is kept.
  */
 object Updater {
-    private const val VERSION_URL = "https://github.com/heythedev/omgggg/releases/latest/download/version.json"
+    private const val RELEASES = "https://github.com/heythedev/omgggg/releases/latest/download/"
+
+    // Each build updates to its own kind: the company build to the company build, and so on.
+    private fun versionUrl(c: Context) = RELEASES + if (Status.isCompanyBuild(c)) "version-company.json" else "version.json"
 
     class Release(val code: Int, val name: String, val url: String, val notes: String)
 
@@ -28,7 +31,7 @@ object Updater {
 
     /** The newest published build, or null when it isn't newer than this one (or can't be checked). Blocking. */
     fun newerRelease(c: Context): Release? = try {
-        val conn = URL(VERSION_URL).openConnection() as HttpURLConnection
+        val conn = URL(versionUrl(c)).openConnection() as HttpURLConnection
         conn.connectTimeout = 10_000
         conn.readTimeout = 10_000
         val json = try { JSONObject(conn.inputStream.bufferedReader().use { it.readText() }) } finally { conn.disconnect() }

@@ -1,5 +1,9 @@
 # OTP Inbox for Android
 
+## 2.4
+- New company-phone app (otp-inbox-company.apk): reads each SMS directly, so codes arrive in full even
+  where Android 15 hides them. It runs in the background only and changes nothing else on the phone.
+
 ## 2.3
 - The home screen option is gone again: OTP Inbox only runs in the background.
 - Codes hidden by Android 15 are fixed once per phone with fix-phones.bat on the admin's computer.

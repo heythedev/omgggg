@@ -41,12 +41,12 @@ Go to **⚙ Manage → Team members → Add**. Give each person their username a
 
 ## 3. Connect each company phone (Android)
 1. **⚙ Manage → Phones → Add phone.** Enter a name and the phone's number(s). You'll get a **pairing code**, which works once and expires in 30 minutes.
-2. On the phone, install the app from `https://YOUR-SERVER/otp-inbox.apk`. Android will ask you to allow installs from your browser.
+2. On the phone, install the **company-phone app** from `https://YOUR-SERVER/otp-inbox-company.apk`. Android will ask you to allow installs from your browser. (Everyone else uses `otp-inbox.apk`. The company app also reads each SMS directly, so codes arrive in full even on Android 15. It runs in the background only and changes nothing else on the phone.)
 3. Open **OTP Inbox** and enter the server address. Then tap **⋮ → Company phone setup**, enter the pairing code, and tap **Connect**.
 4. Turn on the three items in the app's checklist: **SMS**, **WhatsApp codes** (notification access) and **Run in the background**.
    - If Android says **"Restricted setting"**: tap *Open app info* → ⋮ → **Allow restricted settings**, then try again. Android does this for apps not installed from the Play Store.
 5. Tap **Send a test message**. It should appear on that phone's page within a second.
-6. **Android 15 and newer** hide codes from apps ("Sensitive notification content hidden"). Fix it once per phone: turn on USB debugging (Settings → About phone → tap *OS version* 7 times → Developer options), plug the phone into a Windows PC and double-click **`fix-phones.bat`**. It downloads Google's platform-tools the first time and fixes every plugged-in phone. USB debugging can be turned off afterwards.
+6. **Android 15 and newer** hide codes in notifications ("Sensitive notification content hidden"). The company app avoids this by reading SMS directly once you tap **Allow** next to *Read SMS codes*. If a phone won't allow that, fix it once instead: turn on USB debugging (Settings → About phone → tap *OS version* 7 times → Developer options), plug the phone into a Windows PC and double-click **`fix-phones.bat`**. It downloads Google's platform-tools the first time and fixes every plugged-in phone. USB debugging can be turned off afterwards.
 
 Leave the phones on, charging and online. To move a phone entry to a different device, use **Re-pair**, which disconnects the old device.
 

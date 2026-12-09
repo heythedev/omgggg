@@ -53,6 +53,9 @@ class NotificationListener : NotificationListenerService() {
 
         text = text.trim()
         if (text.isEmpty() || SUMMARY.matches(text)) return
+        // Android 15 hid this code; the company build already sent the full SMS a moment ago.
+        if (source == "sms" && text.equals(HIDDEN, ignoreCase = true) &&
+            System.currentTimeMillis() - Prefs.lastForwarded(this, Status.SMS_DIRECT) < 60_000) return
         // WhatsApp's own notices ("Checking for new messages", "WhatsApp Web is active", backups) aren't messages.
         if (source != "sms" && from.trim().lowercase() in setOf("whatsapp", "whatsapp business")) return
         if (source != "sms" && !Prefs.forwardAllWhatsApp(this) && !Otp.looksLikeOtp(text)) return
@@ -80,6 +83,7 @@ class NotificationListener : NotificationListenerService() {
             "com.oneplus.mms", "com.coloros.mms", "com.oplus.mms", // OnePlus, Oppo, Realme
             "com.vivo.mms", "com.asus.message", "com.motorola.messaging",
         )
-        private val SUMMARY = Regex("^\\d+\\s+(new\\s+)?(messages?|conversations?|chats?).*$", RegexOption.IGNORE_CASE)
+        private const val HIDDEN = "Sensitive notification content hidden"
+        private val SUMMARY =Regex("^\\d+\\s+(new\\s+)?(messages?|conversations?|chats?).*$", RegexOption.IGNORE_CASE)
     }
 }

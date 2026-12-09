@@ -1,7 +1,9 @@
 package com.otpinbox.forwarder
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -39,6 +41,18 @@ object Status {
         }
     }
 
+    /** The company build (see the "company" flavor) also reads SMS directly; the standard one doesn't ask to. */
+    fun isCompanyBuild(c: Context): Boolean {
+        @Suppress("DEPRECATION")
+        val info = c.packageManager.getPackageInfo(c.packageName, PackageManager.GET_PERMISSIONS)
+        return info.requestedPermissions?.contains(Manifest.permission.RECEIVE_SMS) == true
+    }
+
+    fun smsDirect(c: Context) = c.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+
+    /** Prefs.lastForwarded key for SMS that arrived directly, not from a notification. */
+    const val SMS_DIRECT = "sms_direct"
+
     const val FIX_COMMAND = "adb shell appops set com.otpinbox.forwarder RECEIVE_SENSITIVE_NOTIFICATIONS allow"
 
     fun collect(c: Context): JSONObject {
@@ -47,7 +61,8 @@ object Status {
         val version = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
         return JSONObject()
             .put("battery", battery)
-            .put("sms", notificationAccess(c))
+            .put("sms", smsDirect(c) || notificationAccess(c))
+            .put("smsDirect", smsDirect(c))
             .put("notifications", notificationAccess(c))
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("appVersion", version)

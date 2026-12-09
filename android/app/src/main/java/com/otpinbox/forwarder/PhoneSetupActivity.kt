@@ -1,5 +1,6 @@
 package com.otpinbox.forwarder
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -117,12 +118,20 @@ class PhoneSetupActivity : Activity() {
 
         val notif = Status.notificationAccess(this)
         val battery = Status.batteryUnrestricted(this)
+        val company = Status.isCompanyBuild(this)
+        val smsDirect = Status.smsDirect(this)
 
+        if (company) {
+            step(smsDirect, "Read SMS codes", "Lets the app read each new SMS in full, including the codes Android 15 hides. Nothing on the phone changes.", "Allow") {
+                requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), REQUEST_SMS)
+            }
+        }
         step(notif, "Read SMS and WhatsApp codes", "Allow notification access for “OTP Inbox”. Keep notifications on for the Messages app.", "Open settings") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         val codes = Status.codesVisible(this)
-        if (codes != true) {
+        // With SMS read directly, hidden notifications no longer matter for SMS codes.
+        if (codes != true && !smsDirect) {
             step(codes, "Let the app see codes (Android 15)", "Android hides codes from apps (“Sensitive notification content hidden”) until you allow it once from a computer.", null)
             note("One-time fix: turn on USB debugging (Settings → Developer options), plug this phone into the admin's computer and double-click fix-phones.bat in the OTP Inbox folder. Or run:\n\n${Status.FIX_COMMAND}").apply {
                 setTextIsSelectable(true)
@@ -145,8 +154,8 @@ class PhoneSetupActivity : Activity() {
             }
         }
 
-        if (!notif) {
-            note("If Android says “Restricted setting”: tap below, then ⋮ (top right) → “Allow restricted settings”, and try again.")
+        if (!notif || (company && !smsDirect)) {
+            note("If Android says “Restricted setting”, or Allow does nothing: tap below, then ⋮ (top right) → “Allow restricted settings”. Then come back and try again (for SMS: Permissions → SMS → Allow).")
             button("Open app info", primary = false) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
@@ -222,6 +231,11 @@ class PhoneSetupActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Apps installed outside the Play Store can't show the SMS prompt until restricted settings are
+        // allowed; Android then refuses silently, so open the app's page where both can be switched on.
+        if (requestCode == REQUEST_SMS && !Status.smsDirect(this)) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
         render()
     }
 
@@ -311,5 +325,9 @@ class PhoneSetupActivity : Activity() {
             setOnClickListener { onClick() }
         })
         root.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(6), 0, dp(6)) })
+    }
+
+    companion object {
+        private const val REQUEST_SMS = 8
     }
 }

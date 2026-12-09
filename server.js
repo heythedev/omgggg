@@ -760,9 +760,10 @@ function serveStatic(req, res, url) {
   const file = path.join(PUBLIC_DIR, path.normalize(rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'forbidden');
   fs.readFile(file, (err, data) => {
-    // The APK isn't in the repo: when it isn't on disk, send phones to the latest GitHub build.
-    if (err && rel === '/otp-inbox.apk') {
-      res.writeHead(302, { Location: process.env.APK_URL || 'https://github.com/heythedev/omgggg/releases/latest/download/otp-inbox.apk' });
+    // The APKs aren't in the repo: when one isn't on disk, send phones to the latest GitHub build.
+    if (err && (rel === '/otp-inbox.apk' || rel === '/otp-inbox-company.apk')) {
+      const latest = 'https://github.com/heythedev/omgggg/releases/latest/download' + rel;
+      res.writeHead(302, { Location: (rel === '/otp-inbox.apk' && process.env.APK_URL) || latest });
       return res.end();
     }
     if (err) return send(res, 404, 'not found');
