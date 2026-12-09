@@ -762,8 +762,8 @@ function serveStatic(req, res, url) {
   fs.readFile(file, (err, data) => {
     // The APKs aren't in the repo: when one isn't on disk, send phones to the latest GitHub build.
     if (err && (rel === '/otp-inbox.apk' || rel === '/otp-inbox-company.apk')) {
-      const latest = 'https://github.com/heythedev/omgggg/releases/latest/download' + rel;
-      res.writeHead(302, { Location: (rel === '/otp-inbox.apk' && process.env.APK_URL) || latest });
+      // otp-inbox-company.apk was a separate build in 2.4; it's the same app again now.
+      res.writeHead(302, { Location: process.env.APK_URL || 'https://github.com/heythedev/omgggg/releases/latest/download/otp-inbox.apk' });
       return res.end();
     }
     if (err) return send(res, 404, 'not found');

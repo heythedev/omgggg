@@ -41,13 +41,6 @@ object Status {
         }
     }
 
-    /** The company build (see the "company" flavor) also reads SMS directly; the standard one doesn't ask to. */
-    fun isCompanyBuild(c: Context): Boolean {
-        @Suppress("DEPRECATION")
-        val info = c.packageManager.getPackageInfo(c.packageName, PackageManager.GET_PERMISSIONS)
-        return info.requestedPermissions?.contains(Manifest.permission.RECEIVE_SMS) == true
-    }
-
     fun smsDirect(c: Context) = c.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
 
     /** Prefs.lastForwarded key for SMS that arrived directly, not from a notification. */

@@ -7,7 +7,7 @@ import android.provider.Telephony
 import org.json.JSONObject
 
 /**
- * Company build only: forwards every incoming SMS straight from Android, so codes arrive in full even on
+ * Forwards every incoming SMS on a paired company phone straight from Android, so codes arrive in full even on
  * Android 15, which hides them in notifications. Long SMS arrive in parts, which are joined back together.
  * The notification route keeps running too; the server drops the duplicate.
  */

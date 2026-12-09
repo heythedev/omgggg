@@ -24,16 +24,7 @@ android {
         // navigation bars. This app is installed directly (not from the Play Store), so 34 is fine.
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "2.4.$buildNumber"
-    }
-
-    // "standard" is the app for everyone. "company" also reads SMS directly (RECEIVE_SMS), which Android 15
-    // doesn't hide codes from; it goes only on the company phones, since Play Protect may warn about it.
-    // Same package and key, so one can be installed over the other without losing the pairing.
-    flavorDimensions += "audience"
-    productFlavors {
-        create("standard") { dimension = "audience" }
-        create("company") { dimension = "audience" }
+        versionName = "2.5.$buildNumber"
     }
 
     signingConfigs {

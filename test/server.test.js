@@ -591,7 +591,7 @@ describe('cloud hosting without a disk (Render free plan + Upstash)', () => {
     assert.ok(apk.status === 200 || (apk.status === 302 && apk.headers.get('location').includes('/releases/latest/download/otp-inbox.apk')));
     const company = await fetch(s.base + '/otp-inbox-company.apk', { redirect: 'manual' });
     assert.equal(company.status, 302);
-    assert.ok(company.headers.get('location').endsWith('/releases/latest/download/otp-inbox-company.apk'));
+    assert.ok(company.headers.get('location').endsWith('/releases/latest/download/otp-inbox.apk'));
     await s.stop();
   });
 });

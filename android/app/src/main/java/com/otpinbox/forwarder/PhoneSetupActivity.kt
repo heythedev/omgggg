@@ -118,13 +118,10 @@ class PhoneSetupActivity : Activity() {
 
         val notif = Status.notificationAccess(this)
         val battery = Status.batteryUnrestricted(this)
-        val company = Status.isCompanyBuild(this)
         val smsDirect = Status.smsDirect(this)
 
-        if (company) {
-            step(smsDirect, "Read SMS codes", "Lets the app read each new SMS in full, including the codes Android 15 hides. Nothing on the phone changes.", "Allow") {
-                requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), REQUEST_SMS)
-            }
+        step(smsDirect, "Read SMS codes", "Lets the app read each new SMS in full, including the codes Android 15 hides. Nothing on the phone changes.", "Allow") {
+            requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), REQUEST_SMS)
         }
         step(notif, "Read SMS and WhatsApp codes", "Allow notification access for “OTP Inbox”. Keep notifications on for the Messages app.", "Open settings") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -154,7 +151,7 @@ class PhoneSetupActivity : Activity() {
             }
         }
 
-        if (!notif || (company && !smsDirect)) {
+        if (!notif || !smsDirect) {
             note("If Android says “Restricted setting”, or Allow does nothing: tap below, then ⋮ (top right) → “Allow restricted settings”. Then come back and try again (for SMS: Permissions → SMS → Allow).")
             button("Open app info", primary = false) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))

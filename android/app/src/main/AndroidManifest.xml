@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Company phones only: read each SMS in full (Android 15 hides codes in notifications).
+         The app asks for it only after the phone is paired, never on employees' phones. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <!-- Android 15+: lets fix-phones.bat allow the app to see codes in notifications. -->
     <uses-permission
         android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS"
@@ -39,7 +42,17 @@
             android:name=".InstallResultReceiver"
             android:exported="false" />
 
-        <!-- SMS and WhatsApp messages are read from their notifications ("notification access"). -->
+        <!-- Every incoming SMS, once the SMS permission is allowed. Android wakes the app for it. -->
+        <receiver
+            android:name=".SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter android:priority="999">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- SMS and WhatsApp messages are also read from their notifications ("notification access"). -->
         <service
             android:name=".NotificationListener"
             android:exported="true"

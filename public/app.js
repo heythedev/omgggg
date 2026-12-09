@@ -546,7 +546,7 @@ const lastSeenText = ts => (ts ? timeAgo(ts) : 'not yet');
 const hiddenByAndroid = m => /^sensitive notification content hidden$/i.test((m.text || '').trim());
 const FIX_COMMAND = 'adb shell appops set com.otpinbox.forwarder RECEIVE_SENSITIVE_NOTIFICATIONS allow';
 function codesHidden(p) {
-  if (p.status?.smsDirect) return false; // the company app reads SMS directly, so nothing is hidden
+  if (p.status?.smsDirect) return false; // SMS are read directly, so nothing is hidden
   const v = p.status?.codesVisible;
   if (typeof v === 'boolean') return !v;
   const lastSms = messages.find(m => m.phoneId === p.id && m.source === 'sms' && m.from !== 'OTP Inbox test');
@@ -583,7 +583,7 @@ function renderPhoneHead() {
   if (p.paired && st.notifications === false) warnings.push('Notification access is off, so WhatsApp codes won\'t arrive. Turn it on in the app on the phone.');
   if (!p.online) warnings.push(p.lastSeen ? `This phone was last seen ${timeAgo(p.lastSeen)}. Check it's switched on and has internet.` : 'This phone has never connected. Pair it from ⚙ Manage.');
   if (st.battery != null && st.battery < 15) warnings.push(`Battery is at ${st.battery}%. Please put the phone on charge.`);
-  if (p.paired && codesHidden(p)) warnings.push(`Android is hiding codes from the app on this phone ("Sensitive notification content hidden"). Fix: install the company app on it from ${location.host}/otp-inbox-company.apk and tap Allow next to "Read SMS codes". Or once, from a computer with USB debugging on: double-click fix-phones.bat (or run ${FIX_COMMAND}).`);
+  if (p.paired && codesHidden(p)) warnings.push(`Android is hiding codes from the app on this phone ("Sensitive notification content hidden"). Fix: update the app on the phone, then tap Allow next to "Read SMS codes". Or once, from a computer with USB debugging on: double-click fix-phones.bat (or run ${FIX_COMMAND}).`);
   if (appOutdated(p)) warnings.push(`This phone runs an old version of the app (${st.appVersion}) that can't read SMS on many phones. Uninstall it and install the latest app from ${location.host}/otp-inbox.apk, then pair again.`);
   $('#phone-head').replaceChildren(
     el('div', { class: `phone-hero ${phoneColor(p.id)}` },
@@ -767,7 +767,7 @@ function showPairCode(phone, code, minutes) {
     text: `Do this on the company phone itself. The code works once and expires in ${minutes} minutes.`,
     body: [
       el('ol', { class: 'steps' },
-        el('li', {}, el('span', {}, 'Install the company-phone app from ', el('a', { href: '/otp-inbox-company.apk' }, `${location.host}/otp-inbox-company.apk`))),
+        el('li', {}, el('span', {}, 'Install the OTP Inbox app from ', el('a', { href: '/otp-inbox.apk' }, `${location.host}/otp-inbox.apk`))),
         el('li', {}, el('span', {}, 'Open it, tap ', el('strong', {}, 'This is a company phone'), ', enter the pairing code and tap Connect.')),
         el('li', {}, 'Turn on everything in the checklist that follows.')),
       el('div', { class: 'kv' }, el('span', {}, 'Server address'), serverBox),

@@ -131,7 +131,7 @@ const api = async (p, { body, cookie, bearer } = {}) => {
   check(await waitFor(async () => /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test((await text('#modal .pair-code')).trim())), 'adding a phone shows a pairing code');
   const code1 = (await text('#modal .pair-code')).trim();
   check((await modalText()).includes(BASE.replace('http://', '')) || (await modalText()).includes(BASE), 'pairing dialog shows the server address');
-  check((await modalText()).includes('This is a company phone') && (await modalText()).includes('otp-inbox-company.apk'), 'pairing dialog explains the in-app steps');
+  check((await modalText()).includes('This is a company phone') && (await modalText()).includes('otp-inbox.apk'), 'pairing dialog explains the in-app steps');
   check((await modalText()).includes('Waiting for the phone to connect'), 'pairing dialog shows it is waiting for the phone');
   await shot('qa-02-pair-code.png');
   await closeModal(); await sleep(300);

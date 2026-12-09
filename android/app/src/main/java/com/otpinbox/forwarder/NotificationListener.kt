@@ -53,7 +53,7 @@ class NotificationListener : NotificationListenerService() {
 
         text = text.trim()
         if (text.isEmpty() || SUMMARY.matches(text)) return
-        // Android 15 hid this code; the company build already sent the full SMS a moment ago.
+        // Android 15 hid this code; SmsReceiver already sent the full SMS a moment ago.
         if (source == "sms" && text.equals(HIDDEN, ignoreCase = true) &&
             System.currentTimeMillis() - Prefs.lastForwarded(this, Status.SMS_DIRECT) < 60_000) return
         // WhatsApp's own notices ("Checking for new messages", "WhatsApp Web is active", backups) aren't messages.
