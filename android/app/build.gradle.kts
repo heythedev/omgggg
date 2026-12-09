@@ -24,7 +24,7 @@ android {
         // navigation bars. This app is installed directly (not from the Play Store), so 34 is fine.
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "2.2.$buildNumber"
+        versionName = "2.3.$buildNumber"
     }
 
     signingConfigs {

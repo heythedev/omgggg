@@ -46,6 +46,7 @@ Go to **⚙ Manage → Team members → Add**. Give each person their username a
 4. Turn on the three items in the app's checklist: **SMS**, **WhatsApp codes** (notification access) and **Run in the background**.
    - If Android says **"Restricted setting"**: tap *Open app info* → ⋮ → **Allow restricted settings**, then try again. Android does this for apps not installed from the Play Store.
 5. Tap **Send a test message**. It should appear on that phone's page within a second.
+6. **Android 15 and newer** hide codes from apps ("Sensitive notification content hidden"). Fix it once per phone: turn on USB debugging (Settings → About phone → tap *OS version* 7 times → Developer options), plug the phone into a Windows PC and double-click **`fix-phones.bat`**. It downloads Google's platform-tools the first time and fixes every plugged-in phone. USB debugging can be turned off afterwards.
 
 Leave the phones on, charging and online. To move a phone entry to a different device, use **Re-pair**, which disconnects the old device.
 

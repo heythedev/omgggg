@@ -10,3 +10,4 @@ android-signing/
 *.p12
 *.jks
 *.keystore
+tools/
